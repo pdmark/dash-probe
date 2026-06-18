@@ -1,11 +1,43 @@
-# Ignore everything by default
-*
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.egg-info/
+*.egg
+.eggs/
 
-# Explicitly track qligent scripts and runbook
-!qligent_old_files.py
-!qligent_delete.py
-!qligent_run_all.sh
-!qligent_s3_prep.py
-!qligent_auto_continue.sh
-!QLIGENT_MONTHLY_RUNBOOK.md
-!.gitignore
+# Virtual environments
+qligent_venv/
+venv/
+.venv/
+env/
+
+# Logs
+*.log
+
+# Archives / data files
+*.tar.gz
+*.zip
+*.csv
+*.gz
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Build artifacts
+build/
+dist/
+*.o
+*.a
+*.so
+*.dylib
+
+# Compiled binaries
+*.class
+*.out
+
+# Workspace / temp
+qligent_delete_workspace/
+nohup.out
