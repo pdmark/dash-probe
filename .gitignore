@@ -1,0 +1,11 @@
+# Ignore everything by default
+*
+
+# Explicitly track qligent scripts and runbook
+!qligent_old_files.py
+!qligent_delete.py
+!qligent_run_all.sh
+!qligent_s3_prep.py
+!qligent_auto_continue.sh
+!QLIGENT_MONTHLY_RUNBOOK.md
+!.gitignore
