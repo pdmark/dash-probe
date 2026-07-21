@@ -38,10 +38,14 @@ def probe(url):
     parts = r.stdout.strip().split()
     return parts[0], parts[1], parts[2]
 
-def row(label, url):
-    """Probe a single URL and return a formatted result line."""
+def row(label, url, beyond=False):
+    """
+    Probe a single URL and return a formatted result line.
+    beyond=True uses a neutral icon (○) so the result is reported as a
+    measurement only — interpretation is left to the reader.
+    """
     code, size, rtt = probe(url)
-    icon = "✓" if code == "200" else "✗"
+    icon = "✓" if code == "200" else ("○" if beyond else "✗")
     return f"  {label:<28} {icon} {code:<6} {size+' B':<10} {rtt}s"
 
 def g(pattern, src):
@@ -243,30 +247,34 @@ def run(manifest_url, station_label=None):
     # Probes cover: live edge, one segment ahead, last segment in manifest,
     # one segment beyond the manifest (tests whether origin is running ahead),
     # and init segments for all tracks.
+    # Separate beyond-MPD URL so it gets neutral labeling
+    beyond_url = seg_url(base_origin, v["base_url"], v["media"], v_last + v["seg_d"])
+
     probes = [
-        ("Video  live edge",   seg_url(base_origin, v["base_url"], v["media"], live_t)),
-        ("Video  live edge+1", seg_url(base_origin, v["base_url"], v["media"], live_t + v["seg_d"])),
-        ("Video  last in MPD", seg_url(base_origin, v["base_url"], v["media"], v_last)),
-        ("Video  beyond MPD",  seg_url(base_origin, v["base_url"], v["media"], v_last + v["seg_d"])),
-        ("Init   video",       init_url(base_origin, v["base_url"], v["init"])),
+        ("Video  live edge",          seg_url(base_origin, v["base_url"], v["media"], live_t),        False),
+        ("Video  live edge+1",        seg_url(base_origin, v["base_url"], v["media"], live_t + v["seg_d"]), False),
+        ("Video  last in MPD",        seg_url(base_origin, v["base_url"], v["media"], v_last),         False),
+        ("Video  forward buffer",     beyond_url,                                                      True),
+        ("Init   video",              init_url(base_origin, v["base_url"], v["init"]),                 False),
     ]
     for lang, a in p["audio"].items():
-        probes.append((f"Audio  {lang} first", seg_url(base_origin, a["base_url"], a["media"], a["first_t"])))
-        probes.append((f"Init   audio {lang}", init_url(base_origin, a["base_url"], a["init"])))
+        probes.append((f"Audio  {lang} first", seg_url(base_origin, a["base_url"], a["media"], a["first_t"]), False))
+        probes.append((f"Init   audio {lang}", init_url(base_origin, a["base_url"], a["init"]),              False))
 
     # Step 5: probe all segments immediately while timestamps are still fresh
     print(f"\n  {'Probe':<28} {'Status':<8} {'Bytes':<10} RTT")
     print(f"  {'─'*58}")
 
     all_ok = True
-    for label, url in probes:
-        line = row(label, url)
+    for label, url, beyond in probes:
+        line = row(label, url, beyond=beyond)
         print(line)
-        if "✗" in line:
+        # Beyond-MPD not available is expected in some cases — don't mark stream degraded for it
+        if "✗" in line and not beyond:
             all_ok = False
 
     print(f"\n  Probes completed   {now_utc().strftime('%H:%M:%S.%f')[:-3]}Z")
-    print(f"  Overall status     {'✓ HEALTHY' if all_ok else '✗ DEGRADED — see failures above'}")
+    print(f"  Overall status     {'✓ HEALTHY' if all_ok else '✗ NEEDS ATTENTION'}")
     if not station_label:
         print(f"{'─'*62}\n")
 
