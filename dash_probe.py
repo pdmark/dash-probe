@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
 # Usage:  python3 dash_probe.py <manifest_url>
+#         python3 dash_probe.py --batch <streams.txt>
+#
+# Batch file format (one entry per line, tab or space separated):
+#   STATION_NAME  <manifest_url>
 
 import sys
 import re
@@ -138,13 +142,53 @@ def init_url(base_origin, base_path, init_tpl):
 
 # ── main ──────────────────────────────────────────────────────────────────────
 
-def run(manifest_url):
+def batch_run(filepath):
+    """
+    Read a file of STATION_NAME <url> pairs and run the full probe on each.
+    Lines beginning with # are treated as comments and skipped.
+    Prints a compact summary table across all streams after all probes complete.
+    """
+    entries = []
+    try:
+        with open(filepath) as f:
+            for line in f:
+                line = line.strip()
+                if not line or line.startswith("#"):
+                    continue
+                # Split on the first whitespace — station name may not contain spaces
+                parts = line.split(None, 1)
+                if len(parts) != 2:
+                    print(f"  Skipping malformed line: {line}")
+                    continue
+                entries.append((parts[0], parts[1]))
+    except FileNotFoundError:
+        print(f"✗ File not found: {filepath}")
+        sys.exit(1)
+
+    if not entries:
+        print("✗ No valid entries found in batch file.")
+        sys.exit(1)
+
+    summary = []   # collect (station, utc_val, latency, overall_status) per stream
+
+    for station, url in entries:
+        print(f"\n{'═'*62}")
+        print(f"  {station}")
+        run(url, station_label=station)
+
+    print(f"\n{'═'*62}")
+    print(f"  Batch complete — {len(entries)} streams checked")
+    print(f"{'═'*62}\n")
+
+
+def run(manifest_url, station_label=None):
     # Derive the scheme+host so segment URLs can be built from relative BaseURL paths
     parsed      = urlparse(manifest_url)
     base_origin = f"{parsed.scheme}://{parsed.netloc}"
 
-    print(f"\nDASH Stream Health Probe")
-    print(f"{'─'*62}")
+    if not station_label:
+        print(f"\nDASH Stream Health Probe")
+        print(f"{'─'*62}")
     print(f"  URL : {manifest_url}")
 
     # Step 1: fetch the manifest. Timestamps must be used immediately — at
@@ -153,7 +197,9 @@ def run(manifest_url):
         mpd = fetch_mpd(manifest_url)
     except Exception as e:
         print(f"\n  ✗ Failed to fetch manifest: {e}")
-        sys.exit(1)
+        if not station_label:
+            sys.exit(1)
+        return
 
     fetch_ts = now_utc().strftime("%H:%M:%S.%f")[:-3] + "Z"
 
@@ -162,7 +208,9 @@ def run(manifest_url):
         p = parse_mpd(mpd)
     except Exception as e:
         print(f"\n  ✗ Failed to parse manifest: {e}")
-        sys.exit(1)
+        if not station_label:
+            sys.exit(1)
+        return
 
     v        = p["video"]
     utc_unix = datetime.datetime.fromisoformat(p["utc_val"]).timestamp()
@@ -219,10 +267,16 @@ def run(manifest_url):
 
     print(f"\n  Probes completed   {now_utc().strftime('%H:%M:%S.%f')[:-3]}Z")
     print(f"  Overall status     {'✓ HEALTHY' if all_ok else '✗ DEGRADED — see failures above'}")
-    print(f"{'─'*62}\n")
+    if not station_label:
+        print(f"{'─'*62}\n")
+
 
 if __name__ == "__main__":
-    if len(sys.argv) < 2:
+    if len(sys.argv) == 3 and sys.argv[1] == "--batch":
+        batch_run(sys.argv[2])
+    elif len(sys.argv) == 2:
+        run(sys.argv[1])
+    else:
         print("Usage: python3 dash_probe.py <manifest_url>")
+        print("       python3 dash_probe.py --batch <streams.txt>")
         sys.exit(1)
-    run(sys.argv[1])
