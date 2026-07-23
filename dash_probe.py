@@ -530,7 +530,11 @@ def run(manifest_url, station_label=None):
     http_offset = (
         http_date - local_midpoint if http_date is not None else None
     )
-    publish_offset = parsed["publish_time"] - local_midpoint
+    publish_offset = (
+        parsed["publish_time"] - local_midpoint
+        if parsed["publish_time"] is not None
+        else None
+    )
 
     print(f"\n  Manifest fetched     {fmt(fetch['finished'])}")
     print(
@@ -555,9 +559,10 @@ def run(manifest_url, station_label=None):
             f"({http_offset * 1000:+.0f} ms vs local midpoint; "
             "header is second-resolution)"
         )
-    print(
-        f"  publish/local delta  {publish_offset * 1000:+.0f} ms"
-    )
+    if publish_offset is not None:
+        print(
+            f"  publish/local delta  {publish_offset * 1000:+.0f} ms"
+        )
     print(f"  Channel latency      {parsed['latency']}")
     print(f"  Period start         {fmt(parsed['period_start'])}")
     print(
@@ -643,7 +648,9 @@ def run(manifest_url, station_label=None):
             "t": announced["t"] + last_duration,
             "d": last_duration,
         }
-        # Keep this label stable: the 10-pass comparison script parses it.
+        # Label must stay stable — any comparison or batch script should
+        # match on the substring "forward buffer" rather than the full
+        # padded line to remain format-independent.
         add_segment("Video forward buffer", video, forward, False)
 
     video_init = initialization_url(video)
