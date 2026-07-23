@@ -1,0 +1,2853 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>DASH·PROBE (Shaka 5)</title>
+<!-- Shaka Player 5.0.10 — not yet published on cdnjs at time of writing,
+     loaded from jsDelivr.  See v5 upgrade guide for breaking changes:
+     https://shaka-project.github.io/shaka-player/docs/api/tutorial-upgrade.html -->
+<!-- mux.js is required for `mediaSource.forceTransmux: true` so that Shaka
+     can transmux fMP4 → MPEG2-TS and pull CEA-608/708 captions out of the
+     H.264 SEI user-data NALs. The compiled Shaka bundle does NOT embed it. -->
+<script src="https://cdn.jsdelivr.net/npm/mux.js@7.0.3/dist/mux.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/shaka-player@5.0.10/dist/shaka-player.compiled.min.js"></script>
+<!-- dash.js is loaded alongside Shaka so the user can switch engines
+     at runtime via the ENGINE button — useful when one player decodes
+     CEA-608/708 captions and the other doesn't. -->
+<script src="https://cdn.dashjs.org/v4.7.4/dash.all.min.js"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@400;500&family=Inter:wght@400;500;600&display=swap');
+
+:root {
+  --bg: #07090d;
+  --s1: #0c1018;
+  --s2: #111822;
+  --s3: #171f2e;
+  --br: #1c2b3e;
+  --br2: #243550;
+  --tx: #b0cce6;
+  --mu: #3f5f7f;
+  --dim: #273d55;
+  --cy: #00c4e8;
+  --gn: #00e080;
+  --am: #ffa820;
+  --rd: #ff3248;
+  --bl: #4a8fff;
+  --pu: #8855ff;
+  --mo: 'Roboto Mono', monospace;
+  --sa: 'Inter', sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0
+}
+
+html,
+body {
+  height: 100%;
+  overflow: hidden
+}
+
+body {
+  background: var(--bg);
+  color: var(--tx);
+  font-family: var(--sa);
+  font-size: 12px;
+  display: flex;
+  flex-direction: column
+}
+
+body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 9999;
+  background: repeating-linear-gradient(0deg, transparent, transparent 3px, rgba(0, 0, 0, .025) 3px, rgba(0, 0, 0, .025) 4px)
+}
+
+hdr {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 14px;
+  border-bottom: 1px solid var(--br2);
+  background: var(--s1);
+  flex-shrink: 0;
+  flex-wrap: wrap
+}
+
+.logo {
+  font-family: var(--mo);
+  font-size: 14px;
+  letter-spacing: 3px;
+  color: var(--cy);
+  white-space: nowrap
+}
+
+.logo em {
+  color: var(--gn);
+  font-style: normal
+}
+
+#proxyUrl {
+  flex: 1;
+  min-width: 220px;
+  background: #050709;
+  border: 1px solid var(--br2);
+  border-radius: 3px;
+  color: var(--cy);
+  font-family: var(--mo);
+  font-size: 10px;
+  padding: 5px 9px;
+  outline: none
+}
+
+#proxyUrl:focus {
+  border-color: var(--cy)
+}
+
+.btn {
+  font-family: var(--sa);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 5px 13px;
+  border: none;
+  border-radius: 3px;
+  cursor: pointer;
+  letter-spacing: .3px;
+  transition: opacity .15s
+}
+
+.btn:hover {
+  opacity: .82
+}
+
+#btnFetch {
+  background: var(--cy);
+  color: #000
+}
+
+#btnPoll {
+  background: var(--s3);
+  color: var(--am);
+  border: 1px solid var(--am)
+}
+
+#btnPoll.on {
+  background: var(--am);
+  color: #000
+}
+
+#btnPlay {
+  background: var(--s3);
+  color: var(--gn);
+  border: 1px solid var(--gn)
+}
+
+#btnPlay.on {
+  background: var(--gn);
+  color: #000
+}
+
+#btnSeg {
+  background: var(--s3);
+  color: var(--pu);
+  border: 1px solid var(--pu)
+}
+
+#btnSeg.on {
+  background: var(--pu);
+  color: #fff
+}
+
+sbar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 4px 14px;
+  background: var(--s2);
+  border-bottom: 1px solid var(--br);
+  font-family: var(--mo);
+  font-size: 10px;
+  color: var(--mu);
+  flex-shrink: 0;
+  flex-wrap: wrap
+}
+
+.dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--dim);
+  display: inline-block;
+  margin-right: 4px;
+  vertical-align: middle
+}
+
+.dot.live {
+  background: var(--rd);
+  animation: bp 1s infinite
+}
+
+.dot.ok {
+  background: var(--gn)
+}
+
+.dot.warn {
+  background: var(--am)
+}
+
+.dot.err {
+  background: var(--rd)
+}
+
+@keyframes bp {
+
+  0%,
+  100% {
+    opacity: 1
+  }
+
+  50% {
+    opacity: .2
+  }
+}
+
+.sv {
+  color: var(--tx);
+  margin-left: 2px
+}
+
+.ebadge {
+  background: var(--rd);
+  color: #fff;
+  font-family: var(--mo);
+  font-size: 9px;
+  padding: 1px 5px;
+  border-radius: 2px
+}
+
+/* ── STREAM PICKER ── */
+#streamBar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  background: #060810;
+  border-bottom: 1px solid var(--br2);
+  flex-shrink: 0;
+  flex-wrap: wrap
+}
+
+#streamBar label {
+  font-family: var(--mo);
+  font-size: 9px;
+  letter-spacing: 2px;
+  color: var(--mu);
+  white-space: nowrap
+}
+
+#btnLoadStreams {
+  font-family: var(--sa);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 12px;
+  background: var(--s3);
+  color: var(--gn);
+  border: 1px solid var(--gn);
+  border-radius: 3px;
+  cursor: pointer;
+  white-space: nowrap
+}
+
+#btnLoadStreams:hover {
+  opacity: .85
+}
+
+#streamStatus {
+  font-family: var(--mo);
+  font-size: 10px;
+  color: var(--mu)
+}
+
+#streamPicker {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 500;
+  background: rgba(0, 0, 0, .75);
+  align-items: center;
+  justify-content: center
+}
+
+#streamPicker.open {
+  display: flex
+}
+
+#pickerBox {
+  background: var(--bg);
+  border: 1px solid var(--br2);
+  border-radius: 8px;
+  width: 700px;
+  max-width: 96vw;
+  max-height: 80vh;
+  display: flex;
+  flex-direction: column
+}
+
+#pickerBox .pb-hdr {
+  display: flex;
+  align-items: center;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--br);
+  font-family: var(--mo);
+  font-size: 11px;
+  letter-spacing: 2px;
+  color: var(--cy)
+}
+
+#pickerBox .pb-hdr button {
+  margin-left: auto;
+  background: none;
+  border: none;
+  color: var(--mu);
+  font-size: 18px;
+  cursor: pointer;
+  line-height: 1
+}
+
+#pickerBox .pb-hdr button:hover {
+  color: var(--tx)
+}
+
+#streamList {
+  overflow-y: auto;
+  padding: 8px
+}
+
+.stream-card {
+  display: grid;
+  grid-template-columns: 140px 1fr;
+  gap: 0;
+  border: 1px solid var(--br);
+  border-radius: 5px;
+  margin-bottom: 6px;
+  cursor: pointer;
+  transition: border-color .15s;
+  overflow: hidden
+}
+
+.stream-card:hover {
+  border-color: var(--cy)
+}
+
+.stream-card.active {
+  border-color: var(--gn)
+}
+
+.sc-left {
+  padding: 12px 14px;
+  background: var(--s1);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  border-right: 1px solid var(--br)
+}
+
+.sc-label {
+  font-family: var(--mo);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--cy)
+}
+
+.sc-active {
+  font-family: var(--mo);
+  font-size: 9px;
+  color: var(--gn);
+  display: none
+}
+
+.stream-card.active .sc-active {
+  display: block
+}
+
+.sc-right {
+  padding: 10px 14px;
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  gap: 4px
+}
+
+.sc-row {
+  display: flex;
+  gap: 8px;
+  align-items: baseline
+}
+
+.sc-key {
+  font-family: var(--mo);
+  font-size: 9px;
+  color: var(--mu);
+  width: 80px;
+  flex-shrink: 0;
+  letter-spacing: .5px
+}
+
+.sc-val {
+  font-family: var(--mo);
+  font-size: 10px;
+  color: var(--tx);
+  word-break: break-all
+}
+
+.sc-url {
+  font-family: var(--mo);
+  font-size: 9px;
+  color: var(--dim);
+  margin-top: 3px;
+  word-break: break-all;
+  line-height: 1.5
+}
+
+#selectedStreamBar {
+  font-family: var(--mo);
+  font-size: 10px;
+  color: var(--gn);
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap
+}
+
+
+layout {
+  display: grid;
+  grid-template-columns: 250px 1fr 310px;
+  flex: 1;
+  overflow: hidden;
+  min-height: 0
+}
+
+panel {
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--br);
+  overflow: hidden
+}
+
+phdr {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  background: var(--s1);
+  border-bottom: 1px solid var(--br);
+  font-family: var(--mo);
+  font-size: 9px;
+  letter-spacing: 2px;
+  color: var(--mu);
+  flex-shrink: 0
+}
+
+phdr tag {
+  background: var(--s3);
+  border-radius: 2px;
+  padding: 1px 5px;
+  font-size: 8px;
+  color: var(--cy);
+  margin-left: auto
+}
+
+pbody {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden
+}
+
+::-webkit-scrollbar {
+  width: 3px
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--br2)
+}
+
+kv {
+  display: grid;
+  grid-template-columns: auto 1fr
+}
+
+kv k {
+  padding: 3px 10px;
+  background: var(--s1);
+  color: var(--mu);
+  font-family: var(--mo);
+  font-size: 10px;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--br)
+}
+
+kv v {
+  padding: 3px 8px;
+  background: var(--bg);
+  color: var(--tx);
+  font-family: var(--mo);
+  font-size: 10px;
+  word-break: break-all;
+  border-bottom: 1px solid var(--br)
+}
+
+.cy {
+  color: var(--cy)
+}
+
+.gn {
+  color: var(--gn)
+}
+
+.am {
+  color: var(--am)
+}
+
+.rd {
+  color: var(--rd)
+}
+
+.bl {
+  color: var(--bl)
+}
+
+.pu {
+  color: var(--pu)
+}
+
+.mu {
+  color: var(--mu)
+}
+
+mid {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden
+}
+
+track-area {
+  flex: 1;
+  overflow-y: auto
+}
+
+track {
+  display: flex;
+  align-items: stretch;
+  border-bottom: 1px solid var(--br);
+  min-height: 32px
+}
+
+track-label {
+  width: 80px;
+  flex-shrink: 0;
+  padding: 0 8px;
+  background: var(--s1);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-right: 1px solid var(--br)
+}
+
+track-label span {
+  font-family: var(--mo);
+  font-size: 9px;
+  letter-spacing: .5px
+}
+
+track-segs {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  padding: 4px 6px;
+  gap: 2px;
+  overflow: hidden
+}
+
+seg-b {
+  height: 22px;
+  border-radius: 2px;
+  cursor: default;
+  border: 1px solid rgba(255, 255, 255, .04);
+  flex-shrink: 0;
+  transition: opacity .15s;
+  position: relative
+}
+
+seg-b:hover {
+  opacity: 1 !important;
+  outline: 1px solid var(--cy);
+  z-index: 2
+}
+
+seg-b.av {
+  background: var(--dim)
+}
+
+seg-b.edge {
+  background: var(--rd);
+  animation: bp .7s infinite
+}
+
+seg-b.fetched {
+  background: var(--gn);
+  opacity: .65
+}
+
+seg-b.fetching {
+  background: var(--am);
+  animation: bp .3s infinite
+}
+
+seg-b.err {
+  background: var(--rd);
+  opacity: .9
+}
+
+seg-b.err::after {
+  content: '!';
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--mo);
+  font-size: 9px;
+  color: #fff;
+  font-weight: bold
+}
+
+track-tail {
+  font-family: var(--mo);
+  font-size: 9px;
+  color: var(--mu);
+  padding: 0 8px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center
+}
+
+right-col {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-right: none
+}
+
+vpanel {
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--br);
+  display: flex;
+  flex-direction: column
+}
+
+vhdr {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  background: var(--s1);
+  border-bottom: 1px solid var(--br);
+  font-family: var(--mo);
+  font-size: 9px;
+  letter-spacing: 2px;
+  color: var(--mu)
+}
+
+vhdr tag {
+  background: var(--s3);
+  border-radius: 2px;
+  padding: 1px 5px;
+  font-size: 8px;
+  margin-left: auto
+}
+
+vwrap {
+  background: #000;
+  position: relative
+}
+
+vwrap video {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 175px;
+  object-fit: contain
+}
+
+.vov {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, .75);
+  font-family: var(--mo);
+  font-size: 10px;
+  color: var(--mu);
+  flex-direction: column;
+  gap: 6px
+}
+
+.vov.hide {
+  display: none
+}
+
+vstats {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  padding: 4px 8px;
+  gap: 4px;
+  background: var(--s2)
+}
+
+vstat {
+  display: flex;
+  flex-direction: column;
+  gap: 1px
+}
+
+vstat sk {
+  font-family: var(--mo);
+  font-size: 8px;
+  color: var(--mu);
+  letter-spacing: 1px
+}
+
+vstat sv {
+  font-family: var(--mo);
+  font-size: 10px
+}
+
+perr {
+  background: #160a0c;
+  border-left: 2px solid var(--rd);
+  padding: 3px 8px;
+  font-family: var(--mo);
+  font-size: 9px;
+  color: var(--rd);
+  display: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis
+}
+
+#captionContainer {
+  position: absolute;
+  bottom: 6px;
+  left: 0;
+  right: 0;
+  pointer-events: none;
+  z-index: 4;
+  font-family: sans-serif;
+  font-size: 14px;
+  text-align: center;
+  padding: 4px;
+  color: #fff;
+  text-shadow: 0 0 3px #000, 1px 1px 2px #000;
+  line-height: 1.4
+}
+
+#captionContainer .cc-line {
+  display: inline-block;
+  background: rgba(0, 0, 0, .6);
+  padding: 2px 8px;
+  border-radius: 3px;
+  white-space: pre-wrap
+}
+
+log-panel {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  min-height: 0
+}
+
+log-wrap {
+  flex: 1;
+  overflow-y: auto;
+  padding: 3px
+}
+
+log-row {
+  display: grid;
+  grid-template-columns: 46px 1fr 52px 44px;
+  gap: 3px;
+  padding: 2px 4px;
+  border-radius: 2px
+}
+
+log-row:hover {
+  background: var(--s3)
+}
+
+log-row .lt {
+  font-family: var(--mo);
+  font-size: 9px;
+  color: var(--mu)
+}
+
+log-row .lu {
+  font-family: var(--mo);
+  font-size: 9px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap
+}
+
+log-row .lm {
+  font-family: var(--mo);
+  font-size: 9px;
+  text-align: right
+}
+
+log-row .ls {
+  font-family: var(--mo);
+  font-size: 9px;
+  color: var(--mu);
+  text-align: right
+}
+
+log-row.ok .lu {
+  color: var(--tx)
+}
+
+log-row.ok .lm {
+  color: var(--gn)
+}
+
+log-row.warn .lm {
+  color: var(--am)
+}
+
+log-row.err .lu {
+  color: var(--rd)
+}
+
+log-row.err .lm {
+  color: var(--rd)
+}
+
+btm {
+  display: flex;
+  border-top: 1px solid var(--br2);
+  flex-shrink: 0
+}
+
+metric-grid {
+  display: flex;
+  flex: 1;
+  overflow-x: auto
+}
+
+mcard {
+  flex: 1;
+  min-width: 78px;
+  padding: 6px 10px;
+  border-right: 1px solid var(--br);
+  display: flex;
+  flex-direction: column;
+  gap: 2px
+}
+
+mcard mk {
+  font-family: var(--mo);
+  font-size: 8px;
+  color: var(--mu);
+  letter-spacing: 1px;
+  white-space: nowrap
+}
+
+mcard mv {
+  font-family: var(--mo);
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--cy)
+}
+
+mcard mv.gn {
+  color: var(--gn)
+}
+
+mcard mv.am {
+  color: var(--am)
+}
+
+mcard mv.rd {
+  color: var(--rd)
+}
+
+mcard mv.mu {
+  color: var(--mu)
+}
+
+lat-bar {
+  width: 230px;
+  padding: 6px 12px;
+  border-left: 1px solid var(--br);
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  justify-content: center
+}
+
+lat-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px
+}
+
+lat-lbl {
+  font-family: var(--mo);
+  font-size: 8px;
+  color: var(--mu);
+  display: flex;
+  justify-content: space-between
+}
+
+lat-lbl span {
+  font-size: 9px
+}
+
+lat-track {
+  height: 7px;
+  background: var(--s3);
+  border-radius: 2px;
+  overflow: hidden
+}
+
+lat-fill {
+  height: 100%;
+  border-radius: 2px;
+  transition: width .5s, background .5s
+}
+</style>
+</head>
+<body>
+
+<hdr>
+  <div class="logo">DASH<em>·</em>PROBE<span style="font-size:9px;color:var(--mu);letter-spacing:2px;margin-left:6px">SHAKA v5</span></div>
+  <input id="proxyUrl" value="http://127.0.0.1:8765" placeholder="http://127.0.0.1:8765" style="width:180px;flex:none"/>
+  <button id="btnLoadStreams" onclick="loadStreams()">LOAD STREAMS</button>
+  <span id="streamStatus"></span>
+  <span style="color:var(--mu);font-family:var(--mo);font-size:9px">or</span>
+  <input id="directUrl" placeholder="paste direct .mpd URL" style="flex:1;min-width:200px;background:#050709;border:1px solid var(--br2);border-radius:3px;color:var(--bl);font-family:var(--mo);font-size:10px;padding:5px 9px;outline:none"/>
+  <button class="btn" id="btnDirect" onclick="loadDirect()" style="background:var(--s3);color:var(--bl);border:1px solid var(--bl)">DIRECT</button>
+  <button class="btn" id="btnFetch" onclick="doFetch()" style="margin-left:auto">FETCH</button>
+  <button class="btn" id="btnPoll"  onclick="togglePoll()">AUTO-POLL 2s</button>
+  <button class="btn" id="btnPlay"  onclick="togglePlayer()">&#9654; PREVIEW</button>
+  <button class="btn" id="btnEngine" onclick="toggleEngine()" style="background:var(--s3);color:var(--cy);border:1px solid var(--cy)">ENGINE: SHAKA</button>
+  <button class="btn" id="btnSeg"   onclick="toggleSegFetch()">FETCH SEGS</button>
+  <button class="btn" id="btnExportLog" onclick="exportLog()" style="background:var(--s3);color:var(--gn);border:1px solid var(--gn)">EXPORT LOG</button>
+</hdr>
+
+<div id="streamBar">
+  <label>STREAM</label>
+  <span id="selectedStreamBar" onclick="openPicker()" style="cursor:pointer" title="Click to change stream">
+    — click LOAD STREAMS then select a feed —
+  </span>
+  <button class="btn" onclick="openPicker()"
+    style="background:var(--s3);color:var(--cy);border:1px solid var(--br2);padding:3px 10px;font-size:10px">
+    CHANGE
+  </button>
+</div>
+
+<div id="streamPicker">
+  <div id="pickerBox">
+    <div class="pb-hdr">SELECT STREAM <button onclick="closePicker()">&#x2715;</button></div>
+    <div id="streamList"></div>
+  </div>
+</div>
+
+<sbar>
+  <span><span class="dot" id="mainDot"></span><span id="mainStatus" style="color:var(--mu)">idle — click LOAD STREAMS to begin</span></span>
+  <span id="sLive" style="display:none"><span class="dot live"></span><span class="sv">LIVE</span></span>
+  <span id="sPub" style="display:none">pub <span class="sv" id="sPubV"></span></span>
+  <span id="sEdge" style="display:none">edge <span class="sv rd" id="sEdgeV"></span></span>
+  <span id="sErrWrap" style="display:none"><span class="ebadge" id="sErrBadge">0 ERR</span></span>
+  <span style="margin-left:auto;font-family:var(--mo);font-size:10px;color:var(--mu)" id="sTick"></span>
+</sbar>
+
+<layout>
+
+  <panel>
+    <phdr>MANIFEST <tag id="tagDyn">–</tag></phdr>
+    <pbody><kv id="kvManifest"></kv></pbody>
+  </panel>
+
+  <mid>
+    <phdr>SEGMENT TIMELINE <tag id="tagSegs">–</tag></phdr>
+    <track-area id="trackArea">
+      <div style="height:100%;display:flex;align-items:center;justify-content:center">
+        <span style="font-family:var(--mo);font-size:10px;color:var(--dim)">NO DATA</span>
+      </div>
+    </track-area>
+  </mid>
+
+  <right-col>
+    <vpanel>
+      <vhdr>PREVIEW <tag id="tagPlayer" style="color:var(--mu)">STOPPED</tag>
+      <div id="audioControls" style="display:none;align-items:center;gap:8px;margin-left:auto">
+        <button id="btnMute" onclick="toggleMute()"
+          style="font-family:var(--mo);font-size:11px;padding:2px 8px;background:var(--s3);
+            border:1px solid var(--br2);border-radius:3px;color:var(--mu);cursor:pointer">
+          MUTED
+        </button>
+        <input type="range" id="volSlider" min="0" max="1" step="0.05" value="0"
+          oninput="setVolume(this.value)"
+          style="width:70px;accent-color:var(--cy);cursor:pointer"/>
+      </div>
+    </vhdr>
+      <vwrap>
+        <video id="videoEl" muted playsinline></video>
+        <div class="vov" id="vov">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2" opacity=".4">
+            <circle cx="12" cy="12" r="10"/><polygon points="10,8 16,12 10,16" fill="currentColor" stroke="none" opacity=".4"/>
+          </svg>
+          <span style="font-size:10px">click &#9654; PREVIEW to start</span>
+        </div>
+        <div id="captionContainer"></div>
+      </vwrap>
+      <perr id="perr"></perr>
+      <vstats>
+        <vstat><sk>BUFFER</sk><sv id="vstBuf" class="mu">—</sv></vstat>
+        <vstat><sk>BITRATE</sk><sv id="vstBr" class="mu">—</sv></vstat>
+        <vstat><sk>DROPPED</sk><sv id="vstDr" class="mu">—</sv></vstat>
+      </vstats>
+    </vpanel>
+
+    <log-panel>
+      <phdr>FETCH LOG <tag id="tagLog">0</tag></phdr>
+      <log-wrap id="logWrap"></log-wrap>
+    </log-panel>
+  </right-col>
+
+</layout>
+
+<btm>
+  <metric-grid>
+    <mcard><mk>FETCHES</mk><mv id="mFetches" class="mu">0</mv></mcard>
+    <mcard><mk>LAST</mk>   <mv id="mLast"    class="mu">—</mv></mcard>
+    <mcard><mk>AVG</mk>    <mv id="mAvg"     class="mu">—</mv></mcard>
+    <mcard><mk>ERRORS</mk> <mv id="mErrors"  class="mu">0</mv></mcard>
+    <mcard><mk>VID SEGS</mk><mv id="mVSegs"  class="mu">—</mv></mcard>
+    <mcard><mk>AUD SEGS</mk><mv id="mASegs"  class="mu">—</mv></mcard>
+    <mcard><mk>SEG DUR</mk> <mv id="mSegDur" class="mu">—</mv></mcard>
+    <mcard><mk>TOTAL BW</mk><mv id="mBw"     class="mu">—</mv></mcard>
+  </metric-grid>
+  <lat-bar>
+    <lat-row>
+      <lat-lbl>INGEST LAT <span id="latIngestV" class="gn">559ms</span></lat-lbl>
+      <lat-track><lat-fill id="latIngestFill" style="width:10%;background:var(--gn)"></lat-fill></lat-track>
+    </lat-row>
+    <lat-row>
+      <lat-lbl>E2E LAT <span id="latE2eV" class="am">3839ms</span></lat-lbl>
+      <lat-track><lat-fill id="latE2eFill" style="width:65%;background:var(--am)"></lat-fill></lat-track>
+    </lat-row>
+    <lat-row>
+      <lat-lbl>MANIFEST AGE <span id="latAgeV" class="cy">—</span></lat-lbl>
+      <lat-track><lat-fill id="latAgeFill" style="width:0%;background:var(--cy)"></lat-fill></lat-track>
+    </lat-row>
+  </lat-bar>
+</btm>
+
+<script>
+'use strict';
+/* ===============================================================
+   DASH·PROBE — Shaka Player edition (5.x)
+   ---------------------------------------------------------------
+   Modular Block Pattern:
+
+     State      runtime data shared across every block
+     Dom        DOM helpers
+     Utils      pure formatters (hms/dur/escHtml/isValidFmp4)
+     Streams    /_config load + stream metadata + manifest fetch
+     Picker     stream picker modal
+     Fetch      doFetch() manifest pump + clearState()
+     Manifest   MPD parse + render (attrs / tracks / status bar)
+     Segments   segment strip rendering + on-click segment fetch
+     Player     Shaka lifecycle + networking filters + 1 Hz poll
+     Captions   cc-line extraction -> fetch log
+     Errors     aggregate error badge + transient error banner
+     Log        fetch log + CSV export
+     Audio      mute / volume controls
+     Metrics    metric cards + latency bars + manifest-age bar
+     Polling    auto-poll on/off + seg-fetch on/off
+     Init       one-time keyboard + tick wiring
+     Bindings   small global API for inline onclick handlers
+   =============================================================== */
+
+var ProbeApp = (function() {
+  /* ============================== State Block ============================= */
+  var State = {
+    currentStream: null,
+    allStreams: [],
+    activeMpdUrl: null,
+
+    shakaPlayer: null,
+    dashPlayer: null,
+    // 'shaka' | 'dashjs' — which engine PREVIEW will spin up.
+    // Persisted in localStorage so the choice survives reloads.
+    engine: (function() {
+      try { return localStorage.getItem('probeEngine') || 'shaka'; }
+      catch (_) { return 'shaka'; }
+    })(),
+    statsTimer: null,
+    pollTimer: null,
+    segFetchOn: false,
+
+    fetchCount: 0,
+    errCount: 0,
+    segErrCount: 0,
+    fetchTimes: [],
+    logRows: [],
+    logCount: 0,
+    lastPublishTime: null,
+    lastParsed: null,
+    segErrors: new Set(),
+    lastCCText: '',
+  };
+
+  /* =============================== Dom Block ============================== */
+  var Dom = {
+    byId: function(id) { return document.getElementById(id); },
+    bySelectorAll: function(selector) { return document.querySelectorAll(selector); },
+    proxyBase: function() {
+      return Dom.byId('proxyUrl').value.replace(/\/$/, '');
+    },
+  };
+
+  /* =============================== Utils Block ============================ */
+  var Utils = {
+    hms: function(iso) {
+      if (!iso) return '—';
+      try {
+        const d = new Date(iso);
+        return isNaN(d.getTime()) ? iso : d.toLocaleTimeString('en', { hour12: false });
+      } catch (e) {
+        return String(iso);
+      }
+    },
+
+    dur: function(iso) {
+      if (!iso) return '—';
+      const m = iso.match(/PT(?:(\d+)H)?(?:(\d+)M)?(?:([\d.]+)S)?/);
+      if (!m) return iso;
+      const h = +(m[1] || 0);
+      const mn = +(m[2] || 0);
+      const s = parseFloat(m[3] || 0);
+      let r = '';
+      if (h) r += h + 'h ';
+      if (mn || h) r += mn + 'm ';
+      r += s.toFixed(1) + 's';
+      return r.trim();
+    },
+
+    escHtml: function(s) {
+      return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    },
+
+    isValidFmp4: function(buf) {
+      if (buf.byteLength < 8) return false;
+      const v = new DataView(buf);
+      const t = String.fromCharCode(v.getUint8(4), v.getUint8(5), v.getUint8(6), v.getUint8(7));
+      return ['ftyp', 'styp', 'moof', 'mdat', 'moov'].includes(t);
+    },
+  };
+
+  /* ============================== Streams Block =========================== */
+  var Streams = {
+    loadFromProxy: async function() {
+      const base = Dom.proxyBase();
+      const st = Dom.byId('streamStatus');
+      st.style.color = 'var(--am)';
+      st.textContent = 'loading...';
+      try {
+        const r = await fetch(base + '/_config', { cache: 'no-store' });
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        const cfg = await r.json();
+        if (!cfg.streams || !cfg.streams.length) throw new Error('no streams in config');
+        State.allStreams = cfg.streams;
+        st.style.color = 'var(--gn)';
+        st.textContent = cfg.streams.length + ' streams';
+        Picker.rebuild();
+        Picker.open();
+      } catch (e) {
+        st.style.color = 'var(--rd)';
+        st.textContent = 'error: ' + e.message;
+      }
+    },
+
+    loadDirect: function() {
+      const url = (Dom.byId('directUrl').value || '').trim();
+      if (!url) return;
+      Fetch.clearAll();
+      State.currentStream = {
+        label: 'Direct',
+        upstream: url,
+        upstreamUrl: url,
+        proxyUrl: url,
+      };
+      State.activeMpdUrl = url;
+      const bar = Dom.byId('selectedStreamBar');
+      bar.textContent = 'DIRECT  |  ' + url;
+      bar.style.color = 'var(--cy)';
+      Fetch.run();
+    },
+
+    parseMeta: function(s) {
+      const url = s.proxyUrl || s.upstreamUrl || '';
+      const meta = {};
+      const mFlow = url.match(/flow_id\/([^/]+)/);
+      const mProbe = url.match(/probe_id\/([^/]+)/);
+      const mChannel = url.match(/channel_id\/([^/?]+)/);
+      const mPlp = url.match(/plp_id\/([^/]+)/);
+      const mSid = url.match(/[?&]sid=([^&]+)/);
+      if (mFlow) meta.flow = mFlow[1];
+      if (mProbe) meta.probe = mProbe[1];
+      if (mChannel) meta.channel = mChannel[1];
+      if (mPlp) meta.plp = mPlp[1];
+      if (mSid) meta.sid = mSid[1].substring(0, 18) + '...';
+      try {
+        const u = new URL(s.proxyUrl || s.upstreamUrl || '');
+        meta.host = u.hostname + (u.port ? ':' + u.port : '');
+        meta.port = u.port || '8765';
+      } catch (e) {}
+      meta.subtitles = !(url.includes('disable_subtitles=1'));
+      return meta;
+    },
+
+    manifestUrls: function() {
+      if (!State.currentStream) return null;
+      return {
+        origin: State.currentStream.upstream || State.currentStream.upstreamUrl || null,
+        proxy: State.currentStream.proxyUrl || null,
+      };
+    },
+
+    fetchManifestWithFallback: async function() {
+      const urls = Streams.manifestUrls();
+      if (!urls) throw new Error('no stream selected');
+      const errs = [];
+      if (urls.origin) {
+        try {
+          const t0 = performance.now();
+          const r = await fetch(urls.origin, { cache: 'no-store', mode: 'cors' });
+          if (r.ok) {
+            const xml = await r.text();
+            return {
+              url: urls.origin, xml, source: 'origin',
+              ms: Math.round(performance.now() - t0),
+            };
+          }
+          errs.push('origin HTTP ' + r.status);
+        } catch (e) {
+          errs.push('origin: ' + (e.message || e));
+        }
+      }
+      if (urls.proxy) {
+        const t0 = performance.now();
+        const r = await fetch(urls.proxy, { cache: 'no-store' });
+        if (!r.ok) {
+          errs.push('proxy HTTP ' + r.status);
+          throw new Error('both failed: ' + errs.join(' | '));
+        }
+        const xml = await r.text();
+        return {
+          url: urls.proxy, xml, source: 'proxy',
+          ms: Math.round(performance.now() - t0),
+          originErrors: errs,
+        };
+      }
+      throw new Error('no URLs: ' + errs.join(' | '));
+    },
+
+    resolveAgainstMpd: function(mpdUrl, baseUrlText, template) {
+      try {
+        const base = new URL(baseUrlText || '.', mpdUrl).toString();
+        const withSlash = base.endsWith('/') ? base : base + '/';
+        return new URL(template, withSlash).toString();
+      } catch (e) {
+        return null;
+      }
+    },
+  };
+
+  /* ============================== Picker Block ============================ */
+  var Picker = {
+    rebuild: function() {
+      const list = Dom.byId('streamList');
+      list.innerHTML = '';
+      State.allStreams.forEach(function(s) {
+        const meta = Streams.parseMeta(s);
+        const isActive = State.currentStream && State.currentStream.proxyUrl === s.proxyUrl;
+        const card = document.createElement('div');
+        card.className = 'stream-card' + (isActive ? ' active' : '');
+        card.innerHTML =
+          '<div class="sc-left">' +
+            '<div class="sc-label">' + s.label + '</div>' +
+            '<div class="sc-active">SELECTED</div>' +
+          '</div>' +
+          '<div class="sc-right">' +
+            (meta.host    ? '<div class="sc-row"><span class="sc-key">UPSTREAM</span><span class="sc-val">' + meta.host + '</span></div>' : '') +
+            (meta.flow    ? '<div class="sc-row"><span class="sc-key">FLOW ID</span><span class="sc-val">' + meta.flow + '</span></div>' : '') +
+            (meta.channel ? '<div class="sc-row"><span class="sc-key">CHANNEL</span><span class="sc-val">' + meta.channel + '</span></div>' : '') +
+            (meta.probe   ? '<div class="sc-row"><span class="sc-key">PROBE ID</span><span class="sc-val">' + meta.probe + '</span></div>' : '') +
+            (meta.plp && meta.plp !== 'null'
+              ? '<div class="sc-row"><span class="sc-key">PLP ID</span><span class="sc-val">' + meta.plp + '</span></div>'
+              : '') +
+            '<div class="sc-row"><span class="sc-key">CC</span><span class="sc-val" style="color:' +
+              (meta.subtitles ? 'var(--gn)' : 'var(--rd)') + '">' +
+              (meta.subtitles ? 'enabled' : 'disabled') + '</span></div>' +
+            (meta.sid     ? '<div class="sc-row"><span class="sc-key">SID</span><span class="sc-val" style="color:var(--mu)">' + meta.sid + '</span></div>' : '') +
+            '<div class="sc-url">' + (s.proxyUrl || '').replace(/&/g, ' &') + '</div>' +
+          '</div>';
+        card.addEventListener('click', function() { Picker.select(s); });
+        list.appendChild(card);
+      });
+    },
+
+    select: function(s) {
+      State.currentStream = s;
+      const meta = Streams.parseMeta(s);
+      const bar = Dom.byId('selectedStreamBar');
+      bar.textContent = s.label +
+        (meta.flow    ? '  |  flow ' + meta.flow     : '') +
+        (meta.channel ? '  |  ch '   + meta.channel  : '') +
+        (meta.host    ? '  |  '      + meta.host     : '');
+      bar.style.color = 'var(--gn)';
+      Picker.close();
+      Fetch.clearAll();
+      Fetch.run();
+    },
+
+    open: function() {
+      if (!State.allStreams.length) { Streams.loadFromProxy(); return; }
+      Picker.rebuild();
+      Dom.byId('streamPicker').classList.add('open');
+    },
+
+    close: function() {
+      Dom.byId('streamPicker').classList.remove('open');
+    },
+  };
+
+  /* =============================== Fetch Block ============================ */
+  var Fetch = {
+    run: async function() {
+      if (!State.currentStream) {
+        Dom.byId('mainStatus').textContent = 'select a stream first';
+        return;
+      }
+      const dot = Dom.byId('mainDot');
+      dot.className = 'dot warn';
+      const st = Dom.byId('mainStatus');
+      st.textContent = 'fetching…';
+      st.style.color = 'var(--am)';
+      try {
+        const fetched = await Streams.fetchManifestWithFallback();
+        State.fetchTimes.push(fetched.ms);
+        if (State.fetchTimes.length > 30) State.fetchTimes.shift();
+        State.fetchCount++;
+        State.activeMpdUrl = fetched.url;
+        Log.write(fetched.url, fetched.ms,
+          new TextEncoder().encode(fetched.xml).length,
+          fetched.source === 'origin' ? 'ok' : 'warn');
+        dot.className = 'dot ok';
+        st.style.color = fetched.source === 'origin' ? 'var(--gn)' : 'var(--am)';
+        st.textContent = (fetched.source === 'origin' ? 'OK ' : 'PROXY ') + fetched.ms + 'ms';
+        State.lastParsed = Manifest.parse(fetched.xml);
+        Manifest.renderAll(State.lastParsed);
+        Metrics.update(State.lastParsed);
+      } catch (e) {
+        State.fetchCount++;
+        State.errCount++;
+        Log.write(State.currentStream?.upstream || State.currentStream?.proxyUrl || '?', 0, 0, 'err');
+        dot.className = 'dot err';
+        st.style.color = 'var(--rd)';
+        st.textContent = 'ERR: ' + e.message;
+        Errors.updateBadge();
+        Metrics.update(null);
+      }
+    },
+
+    clearAll: function() {
+      // Stop player if running (either engine)
+      if (State.shakaPlayer) {
+        try { State.shakaPlayer.destroy(); } catch (e) {}
+        State.shakaPlayer = null;
+      }
+      if (State.dashPlayer) {
+        try { State.dashPlayer.reset(); } catch (e) {}
+        try { State.dashPlayer.destroy(); } catch (e) {}
+        State.dashPlayer = null;
+      }
+      if (State.statsTimer) {
+        clearInterval(State.statsTimer);
+        State.statsTimer = null;
+      }
+
+      // Reset player UI
+      const btn = Dom.byId('btnPlay');
+      btn.classList.remove('on');
+      btn.innerHTML = '&#9654; PREVIEW';
+      Dom.byId('tagPlayer').textContent = 'STOPPED';
+      Dom.byId('tagPlayer').style.color = 'var(--mu)';
+      const vov = Dom.byId('vov');
+      vov.classList.remove('hide');
+      vov.innerHTML =
+        '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2" opacity=".4">' +
+          '<circle cx="12" cy="12" r="10"/>' +
+          '<polygon points="10,8 16,12 10,16" fill="currentColor" stroke="none" opacity=".4"/>' +
+        '</svg>' +
+        '<span style="font-size:10px">click &#9654; PREVIEW to start</span>';
+      ['vstBuf', 'vstBr', 'vstDr'].forEach(function(id) {
+        const el = Dom.byId(id);
+        if (el) { el.textContent = '—'; el.className = 'mu'; }
+      });
+      Dom.byId('captionContainer').innerHTML = '';
+      const ac = Dom.byId('audioControls');
+      if (ac) ac.style.display = 'none';
+      const v = Dom.byId('videoEl');
+      v.muted = true;
+      State.lastCCText = '';
+
+      // Stop poll
+      if (State.pollTimer) {
+        clearInterval(State.pollTimer);
+        State.pollTimer = null;
+        Dom.byId('btnPoll').classList.remove('on');
+        Dom.byId('btnPoll').textContent = 'AUTO-POLL 2s';
+      }
+
+      // Reset data state
+      State.fetchCount = 0;
+      State.errCount = 0;
+      State.segErrCount = 0;
+      State.fetchTimes = [];
+      State.logRows = [];
+      State.logCount = 0;
+      State.lastPublishTime = null;
+      State.lastParsed = null;
+      State.segErrors.clear();
+
+      Dom.byId('logWrap').innerHTML = '';
+      Dom.byId('tagLog').textContent = '0';
+      Dom.byId('kvManifest').innerHTML = '';
+      Dom.byId('trackArea').innerHTML =
+        '<div style="height:100%;display:flex;align-items:center;justify-content:center">' +
+        '<span style="font-family:var(--mo);font-size:10px;color:var(--dim)">NO DATA</span></div>';
+      Dom.byId('mainDot').className = 'dot';
+      Dom.byId('mainStatus').textContent = 'idle';
+      Dom.byId('mainStatus').style.color = 'var(--mu)';
+      Dom.byId('sLive').style.display = 'none';
+      Dom.byId('sPub').style.display = 'none';
+      Dom.byId('sEdge').style.display = 'none';
+      Dom.byId('sErrWrap').style.display = 'none';
+    },
+  };
+
+  /* ============================= Manifest Block =========================== */
+  var Manifest = {
+    parse: function(xml) {
+      const doc = new DOMParser().parseFromString(xml, 'application/xml');
+      const root = doc.documentElement;
+      const ga = function(a) { return root.getAttribute(a) || ''; };
+      let latI = null, latE = null;
+      (function walk(n) {
+        for (const c of n.childNodes) {
+          if (c.nodeType === 8) {
+            const m = c.nodeValue.match(/Channel latencies:\s*([\d.]+)\s*ms[,\s]+([\d.]+)\s*ms[,\s]+([\d.]+)\s*ms/);
+            if (m) { latI = +m[1]; latE = +m[3]; }
+          }
+          walk(c);
+        }
+      })(root);
+
+      const mpd = {
+        type: ga('type'),
+        publishTime: ga('publishTime'),
+        minimumUpdatePeriod: ga('minimumUpdatePeriod'),
+        minBufferTime: ga('minBufferTime'),
+        suggestedPresentationDelay: ga('suggestedPresentationDelay'),
+        maxSegmentDuration: ga('maxSegmentDuration'),
+        availabilityStartTime: ga('availabilityStartTime'),
+        utcTime: root.querySelector('UTCTiming')?.getAttribute('value') || '',
+        latI, latE,
+        periodStart: '',
+        adaptationSets: [],
+      };
+      const period = root.querySelector('Period');
+      if (period) mpd.periodStart = period.getAttribute('start') || '';
+
+      for (const adp of root.querySelectorAll('AdaptationSet')) {
+        const a = {
+          id: adp.getAttribute('id'),
+          contentType: adp.getAttribute('contentType'),
+          mimeType: adp.getAttribute('mimeType'),
+          lang: adp.getAttribute('lang') || '',
+          reps: [],
+        };
+        for (const rep of adp.querySelectorAll('Representation')) {
+          const st = rep.querySelector('SegmentTemplate');
+          const segs = [];
+          if (st) {
+            const tl = st.querySelector('SegmentTimeline');
+            if (tl) {
+              let cur = 0;
+              for (const s of tl.querySelectorAll('S')) {
+                const t = parseInt(s.getAttribute('t') || cur);
+                const d = parseInt(s.getAttribute('d') || 0);
+                const r = parseInt(s.getAttribute('r') || 0);
+                for (let i = 0; i <= r; i++) segs.push({ t: t + i * d, d });
+                cur = t + (r + 1) * d;
+              }
+            }
+          }
+          a.reps.push({
+            id: rep.getAttribute('id'),
+            bandwidth: parseInt(rep.getAttribute('bandwidth') || 0),
+            width: rep.getAttribute('width'),
+            height: rep.getAttribute('height'),
+            frameRate: rep.getAttribute('frameRate'),
+            codecs: rep.getAttribute('codecs'),
+            audioSamplingRate: rep.getAttribute('audioSamplingRate'),
+            baseUrl: rep.querySelector('BaseURL')?.textContent?.trim() || '',
+            stMedia: st?.getAttribute('media') || '',
+            stInit: st?.getAttribute('initialization') || '',
+            timescale: parseInt(st?.getAttribute('timescale') || 1),
+            pto: parseInt(st?.getAttribute('presentationTimeOffset') || 0),
+            segments: segs,
+          });
+        }
+        mpd.adaptationSets.push(a);
+      }
+      return mpd;
+    },
+
+    renderAll: function(mpd) {
+      Manifest.renderKv(mpd);
+      Manifest.renderTracks(mpd);
+      Manifest.renderStatusBar(mpd);
+    },
+
+    renderStatusBar: function(mpd) {
+      Dom.byId('sLive').style.display = mpd.type === 'dynamic' ? '' : 'none';
+      if (mpd.publishTime) {
+        Dom.byId('sPub').style.display = '';
+        Dom.byId('sPubV').textContent = Utils.hms(mpd.publishTime);
+        State.lastPublishTime = new Date(mpd.publishTime);
+      }
+      const v = mpd.adaptationSets.find(function(a) { return a.contentType === 'video'; });
+      if (v?.reps[0]?.segments?.length) {
+        const r = v.reps[0];
+        const last = r.segments[r.segments.length - 1];
+        Dom.byId('sEdge').style.display = '';
+        Dom.byId('sEdgeV').textContent = 't=' + (last.t / r.timescale).toFixed(1) + 's';
+      }
+      Dom.byId('tagDyn').textContent = mpd.type?.toUpperCase() || '?';
+    },
+
+    renderKv: function(mpd) {
+      let totalBw = 0;
+      mpd.adaptationSets.forEach(function(a) {
+        a.reps.forEach(function(r) { totalBw += r.bandwidth; });
+      });
+
+      let pStart = '—';
+      if (mpd.periodStart) {
+        const m = mpd.periodStart.match(/PT([\d.]+)S/);
+        if (m) {
+          const s = parseFloat(m[1]);
+          const ast = mpd.availabilityStartTime ? new Date(mpd.availabilityStartTime).getTime() : 0;
+          const d = new Date((isNaN(ast) ? 0 : ast) + s * 1000);
+          pStart = isNaN(d.getTime()) ? s.toFixed(0) + 's' : d.toUTCString().replace(' GMT', 'Z');
+        }
+      }
+
+      const v = mpd.adaptationSets.find(function(a) { return a.contentType === 'video'; });
+      const au = mpd.adaptationSets.find(function(a) { return a.contentType === 'audio'; });
+
+      function rs(adp) {
+        if (!adp || !adp.reps.length) return '—';
+        const r = adp.reps[0];
+        return adp.contentType === 'video'
+          ? `${r.width}x${r.height} ${r.frameRate}fps ${(r.bandwidth/1000).toFixed(0)}k ${r.codecs}`
+          : `${r.audioSamplingRate}Hz ${(r.bandwidth/1000).toFixed(0)}k ${r.codecs}`;
+      }
+
+      const rows = [
+        ['TYPE',    mpd.type?.toUpperCase() || '?',       mpd.type === 'dynamic' ? 'rd' : 'gn'],
+        ['PUBLISH', Utils.hms(mpd.publishTime),           'cy'],
+        ['PERIOD',  pStart,                                'mu'],
+        ['UPDATE',  Utils.dur(mpd.minimumUpdatePeriod),    ''],
+        ['BUFFER',  Utils.dur(mpd.minBufferTime),          ''],
+        ['DELAY',   Utils.dur(mpd.suggestedPresentationDelay), ''],
+        ['MAX SEG', Utils.dur(mpd.maxSegmentDuration),     ''],
+        ['VIDEO',   rs(v),                                  'bl'],
+        ['AUDIO',   rs(au),                                 'pu'],
+        ['TOT BW',  totalBw ? (totalBw / 1000).toFixed(0) + ' Kbps' : '—', ''],
+        ['UTC',     Utils.hms(mpd.utcTime),                 'mu'],
+        ['INGEST',  mpd.latI != null ? mpd.latI + 'ms' : '—', mpd.latI != null && mpd.latI < 1000 ? 'gn' : 'am'],
+        ['E2E',     mpd.latE != null ? mpd.latE + 'ms' : '—', mpd.latE != null && mpd.latE < 2000 ? 'am' : 'rd'],
+      ];
+
+      let h = '';
+      for (const [k, val, c] of rows) h += `<k>${k}</k><v class="${c||''}">${val}</v>`;
+      Dom.byId('kvManifest').innerHTML = h;
+    },
+
+    renderTracks: function(mpd) {
+      const MAX = 28;
+      const pb = Dom.proxyBase();
+      let h = '';
+      let totalSegs = 0;
+
+      mpd.adaptationSets.forEach(function(adp) {
+        if (adp.contentType !== 'video' && adp.contentType !== 'audio') return;
+        adp.reps.forEach(function(rep) {
+          if (!rep.segments.length) return;
+          totalSegs += rep.segments.length;
+          const isV = adp.contentType === 'video';
+          const show = rep.segments.slice(-MAX);
+          const segW = Math.max(10, Math.min(26, Math.round(rep.segments[0].d / rep.timescale * 5)));
+          const errInWin = show.filter(function(s) {
+            return State.segErrors.has(Segments.buildSegUrl(pb, rep, s.t));
+          }).length;
+
+          h += `<track>
+            <track-label>
+              <span style="color:${isV ? 'var(--bl)' : 'var(--pu)'}">${isV ? 'VIDEO' : 'AUDIO'}</span>
+              ${errInWin ? `<span style="color:var(--rd);font-family:var(--mo);font-size:8px">!${errInWin}</span>` : ''}
+            </track-label>
+            <track-segs>`;
+
+          show.forEach(function(seg, i) {
+            const isEdge = i === show.length - 1;
+            const url = Segments.buildSegUrl(pb, rep, seg.t);
+            const hasErr = State.segErrors.has(url);
+            const cls = hasErr ? 'err' : isEdge ? 'edge' : 'av';
+            h += `<seg-b class="${cls}" style="width:${segW}px"
+              title="t=${(seg.t/rep.timescale).toFixed(1)}s  dur=${(seg.d/rep.timescale).toFixed(2)}s\n${url}"
+              data-url="${url}"></seg-b>`;
+          });
+
+          h += `</track-segs><track-tail>${show.length} segs${errInWin ? ' | <span style="color:var(--rd)">' + errInWin + ' err</span>' : ''}</track-tail></track>`;
+        });
+      });
+
+      if (!h) {
+        h = '<div style="padding:16px;font-family:var(--mo);font-size:10px;color:var(--dim)">NO SEGMENTS</div>';
+      }
+      Dom.byId('trackArea').innerHTML = h;
+      Dom.byId('tagSegs').textContent = totalSegs + ' segs';
+
+      if (State.segFetchOn) {
+        Dom.bySelectorAll('seg-b').forEach(function(el) {
+          el.style.cursor = 'pointer';
+          el.addEventListener('click', function() { Segments.fetchOne(el); });
+        });
+      }
+    },
+  };
+
+  /* ============================= Segments Block =========================== */
+  var Segments = {
+    buildSegUrl: function(base, rep, t) {
+      const filename = rep.stMedia.replace('$Time%09d$', String(t));
+      if (State.activeMpdUrl) {
+        const u = Streams.resolveAgainstMpd(State.activeMpdUrl, rep.baseUrl, filename);
+        if (u) return u;
+      }
+      return (base || '') + rep.baseUrl + filename;
+    },
+
+    fetchOne: async function(el) {
+      const url = el.getAttribute('data-url');
+      if (!url || el.classList.contains('fetching')) return;
+      el.className = 'seg-b fetching';
+      const t0 = performance.now();
+      try {
+        const r = await fetch(url, { cache: 'no-store' });
+        const ms = Math.round(performance.now() - t0);
+        const buf = await r.arrayBuffer();
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        if (!Utils.isValidFmp4(buf)) throw new Error('invalid fMP4 (' + buf.byteLength + 'b)');
+        el.className = 'seg-b fetched';
+        State.segErrors.delete(url);
+        Log.write(url, ms, buf.byteLength, 'ok');
+      } catch (e) {
+        const ms = Math.round(performance.now() - t0);
+        el.className = 'seg-b err';
+        State.segErrCount++;
+        State.segErrors.add(url);
+        Log.write(url + ' [' + e.message + ']', ms, 0, 'err');
+        Errors.updateBadge();
+      }
+      Metrics.update(State.lastParsed);
+    },
+  };
+
+  /* ============================== Player Block ============================ */
+  var Player = {
+    buildProxyToOrigin: function() {
+      const map = new Map();
+      if (!State.currentStream || !State.currentStream.upstream || !State.currentStream.proxyUrl) {
+        return map;
+      }
+      try {
+        const p = new URL(State.currentStream.proxyUrl);
+        const o = new URL(State.currentStream.upstream);
+        const m = p.pathname.match(/^(\/proxy\/[^/]+)/);
+        if (m) map.set(p.origin + m[1], o.origin);
+      } catch (e) {}
+      return map;
+    },
+
+    toggle: function() {
+      if (State.shakaPlayer || State.dashPlayer) {
+        Player.stop();
+      } else if (State.engine === 'dashjs') {
+        Player.startDashJs();
+      } else {
+        Player.start();
+      }
+    },
+
+    stop: function() {
+      try { State.shakaPlayer && State.shakaPlayer.destroy(); } catch (e) {}
+      State.shakaPlayer = null;
+      if (State.dashPlayer) {
+        try { State.dashPlayer.reset(); } catch (e) {}
+        try { State.dashPlayer.destroy(); } catch (e) {}
+        State.dashPlayer = null;
+      }
+      Captions.clearDashStore();
+      if (State.statsTimer) {
+        clearInterval(State.statsTimer);
+        State.statsTimer = null;
+      }
+
+      const btn = Dom.byId('btnPlay');
+      btn.classList.remove('on');
+      btn.innerHTML = '&#9654; PREVIEW';
+      Dom.byId('tagPlayer').textContent = 'STOPPED';
+      Dom.byId('tagPlayer').style.color = 'var(--mu)';
+      Dom.byId('vov').classList.remove('hide');
+      ['vstBuf', 'vstBr', 'vstDr'].forEach(function(id) {
+        const el = Dom.byId(id);
+        if (el) { el.textContent = '—'; el.className = 'mu'; }
+      });
+      Dom.byId('captionContainer').innerHTML = '';
+      const ac = Dom.byId('audioControls');
+      if (ac) ac.style.display = 'none';
+      Dom.byId('videoEl').muted = true;
+      State.lastCCText = '';
+    },
+
+    start: async function() {
+      if (typeof shaka === 'undefined') {
+        Errors.banner('Shaka Player failed to load from CDN — check internet');
+        return;
+      }
+      if (!shaka.Player.isBrowserSupported()) {
+        Errors.banner('Browser does not support Shaka Player (MSE required)');
+        return;
+      }
+      if (!State.currentStream) {
+        Dom.byId('mainStatus').textContent = 'select a stream first';
+        return;
+      }
+
+      const urls = Streams.manifestUrls();
+      let url = urls.proxy;
+      let playerSource = 'proxy';
+      if (urls.origin) {
+        try {
+          const r = await fetch(urls.origin, { cache: 'no-store', mode: 'cors' });
+          if (r.ok) { url = urls.origin; playerSource = 'origin'; }
+        } catch (e) {}
+      }
+
+      const vid = Dom.byId('videoEl');
+      const btn = Dom.byId('btnPlay');
+      const tag = Dom.byId('tagPlayer');
+
+      Dom.byId('vov').innerHTML = '<span style="font-size:10px;font-family:var(--mo);color:var(--am)">connecting via ' + playerSource + '…</span>';
+      Log.write('player source: ' + playerSource, 0, 0, playerSource === 'origin' ? 'ok' : 'warn');
+
+      if (shaka.polyfill && shaka.polyfill.installAll) shaka.polyfill.installAll();
+      State.shakaPlayer = new shaka.Player();
+      try {
+        await State.shakaPlayer.attach(vid);
+      } catch (e) {
+        Errors.banner('attach failed: ' + (e && e.message || e));
+        Log.write('attach failed: ' + (e && e.message || e), 0, 0, 'err');
+        try { State.shakaPlayer.destroy(); } catch (_) {}
+        State.shakaPlayer = null;
+        return;
+      }
+
+      Player.configure();
+      Player.installTextDisplayer(vid);
+      Player.attachNetwork();
+      Player.attachEvents(vid, tag);
+      Captions.attachTrackWatcher(vid);
+
+      // Diagnostic: confirm mux.js is present so forceTransmux can do its job.
+      if (typeof window.muxjs === 'undefined') {
+        Log.write('CC: muxjs MISSING — CEA-608 transmux will fail', 0, 0, 'err');
+      } else {
+        Log.write('CC: muxjs ready (' + (window.muxjs.version || 'v?') + ')', 0, 0, 'ok');
+        try {
+          if (shaka.dependencies && typeof shaka.dependencies.add === 'function') {
+            shaka.dependencies.add('muxjs', window.muxjs);
+          }
+        } catch (_) {}
+      }
+
+      await Player.loadAndPlay(vid, btn, tag, url);
+      Player.startStatsPoll(vid);
+    },
+
+    // Shaka 5 defaults to UITextDisplayer which renders cues into a
+    // Shaka-managed div. SimpleTextDisplayer routes through native
+    // HTMLVideoElement textTracks but timing/mode handling has been
+    // unreliable for CEA-608 here. We install a custom displayer that
+    // captures every cue Shaka appends and paints active ones into our
+    // overlay directly.
+    installTextDisplayer: function(vid) {
+      try {
+        var factory = function() { return Captions.makeDisplayer(vid); };
+        try {
+          State.shakaPlayer.configure({ textDisplayer: { factory: factory } });
+        } catch (_) {}
+        if (typeof State.shakaPlayer.setTextDisplayer === 'function') {
+          try { State.shakaPlayer.setTextDisplayer(factory()); } catch (_) {}
+        }
+      } catch (e) {}
+    },
+
+    configure: function() {
+      State.shakaPlayer.configure({
+        streaming: {
+          lowLatencyMode: true,
+          inaccurateManifestTolerance: 0.25,
+          rebufferingGoal: 2,
+          bufferingGoal: 6,
+          bufferBehind: 30,
+          // Shaka 5: liveSync is a structured options object.
+          liveSync: {
+            enabled: true,
+            targetLatency: 3,
+            targetLatencyTolerance: 1.0,
+            maxPlaybackRate: 1.06,
+            minPlaybackRate: 0.95,
+          },
+          startAtSegmentBoundary: false,
+          // Always stream text so CEA-608/708 captions get demuxed even
+          // when no text track is explicitly selected yet.
+          alwaysStreamText: true,
+          retryParameters: {
+            timeout: 10000, maxAttempts: 3, baseDelay: 300, backoffFactor: 2, fuzzFactor: 0.5,
+          },
+        },
+        manifest: {
+          dash: {
+            autoCorrectDrift: true,
+            ignoreSuggestedPresentationDelay: true,
+            ignoreMinBufferTime: true,
+            // ATSC 1.0 origin manifests don't declare embedded CEA-608
+            // captions, so Shaka never wires up its CEA decoder. Inject
+            // the Accessibility descriptor here so Shaka sees the
+            // captions are there and creates a CC text track.
+            manifestPreprocessor: Player.injectCeaAccessibility,
+            manifestPreprocessorTXml: Player.injectCeaAccessibilityTXml,
+          },
+          defaultPresentationDelay: 3,
+          retryParameters: { timeout: 8000, maxAttempts: 2, baseDelay: 250 },
+        },
+        // Force MP4→MPEG2-TS transmux so Shaka's CEA decoder can see the
+        // H.264 user-data SEI messages where the captions live.
+        mediaSource: {
+          forceTransmux: true,
+        },
+        abr: { enabled: false },
+      });
+    },
+
+    // Manifest preprocessor for Shaka 4-style XML DOM input. Walks the
+    // MPD and adds <Accessibility schemeIdUri="urn:scte:dash:cc:cea-608:2015"
+    // value="CC1=eng"/> under every video AdaptationSet that doesn't
+    // already have one. Without this, Shaka has no idea the stream has
+    // CEA captions and never decodes them.
+    injectCeaAccessibility: function(mpd) {
+      try {
+        var ns = mpd.documentElement && mpd.documentElement.namespaceURI;
+        var sets = mpd.getElementsByTagName('AdaptationSet');
+        for (var i = 0; i < sets.length; i++) {
+          var s = sets[i];
+          var ct = s.getAttribute('contentType') || '';
+          var mt = s.getAttribute('mimeType') || '';
+          if (ct !== 'video' && mt.indexOf('video') !== 0) continue;
+          var existing = s.getElementsByTagName('Accessibility');
+          var hasCea = false;
+          for (var k = 0; k < existing.length; k++) {
+            var sch = existing[k].getAttribute('schemeIdUri') || '';
+            if (sch.indexOf('cea-608') >= 0 || sch.indexOf('cea-708') >= 0) {
+              hasCea = true;
+              break;
+            }
+          }
+          if (hasCea) continue;
+          var acc = ns ? mpd.createElementNS(ns, 'Accessibility')
+                       : mpd.createElement('Accessibility');
+          acc.setAttribute('schemeIdUri', 'urn:scte:dash:cc:cea-608:2015');
+          acc.setAttribute('value', 'CC1=eng');
+          s.insertBefore(acc, s.firstChild);
+        }
+      } catch (e) {}
+    },
+
+    // Shaka 5 also calls a TXml-shaped preprocessor (its own internal
+    // XML node tree). Add Accessibility nodes there too.
+    injectCeaAccessibilityTXml: function(mpd) {
+      try {
+        var walk = function(node) {
+          if (!node || !node.children) return;
+          if (node.tagName === 'AdaptationSet') {
+            var attrs = node.attributes || {};
+            var ct = attrs.contentType || '';
+            var mt = attrs.mimeType || '';
+            if (ct === 'video' || mt.indexOf('video') === 0) {
+              var hasCea = (node.children || []).some(function(c) {
+                if (c.tagName !== 'Accessibility') return false;
+                var sch = (c.attributes && c.attributes.schemeIdUri) || '';
+                return sch.indexOf('cea-608') >= 0 || sch.indexOf('cea-708') >= 0;
+              });
+              if (!hasCea) {
+                node.children.unshift({
+                  tagName: 'Accessibility',
+                  attributes: {
+                    schemeIdUri: 'urn:scte:dash:cc:cea-608:2015',
+                    value: 'CC1=eng',
+                  },
+                  children: [],
+                  parent: node,
+                });
+              }
+            }
+          }
+          (node.children || []).forEach(walk);
+        };
+        walk(mpd);
+      } catch (e) {}
+    },
+
+    attachNetwork: function() {
+      const probeMap = Player.buildProxyToOrigin();
+      const rewriteToOrigin = function(u) {
+        for (const [px, og] of probeMap) {
+          if (u.startsWith(px)) return og + u.substring(px.length);
+        }
+        return null;
+      };
+      const net = State.shakaPlayer.getNetworkingEngine();
+      net.registerRequestFilter(function(type, req) {
+        if (!req || !req.uris || !req.uris.length) return;
+        const first = req.uris[0];
+        const origin = rewriteToOrigin(first);
+        if (origin && origin !== first) req.uris = [origin, first];
+      });
+      net.registerResponseFilter(function(type, resp) {
+        if (type !== shaka.net.NetworkingEngine.RequestType.SEGMENT) return;
+        if (!resp || !resp.uri) return;
+        const bytes = (resp.data && resp.data.byteLength) || 0;
+        Log.write(resp.uri, 0, bytes, 'ok');
+      });
+    },
+
+    attachEvents: function(vid, tag) {
+      State.shakaPlayer.addEventListener('error', function(ev) {
+        const err = (ev && ev.detail) || ev;
+        const cat = err && err.category != null ? err.category : '?';
+        const code = err && err.code != null ? err.code : '?';
+        const msg = (err && err.message) ? err.message : ('shaka error cat=' + cat + ' code=' + code);
+        Errors.banner('[' + cat + '/' + code + '] ' + msg);
+        Log.write('shaka: ' + msg, 0, 0, 'err');
+        State.errCount++;
+        Errors.updateBadge();
+        Metrics.update(State.lastParsed);
+      });
+
+      State.shakaPlayer.addEventListener('buffering', function(e) {
+        if (e.buffering) {
+          tag.style.color = 'var(--am)';
+          tag.textContent = 'BUFFERING';
+          Log.write('buffer empty', 0, 0, 'warn');
+        } else {
+          tag.style.color = 'var(--gn)';
+          tag.textContent = 'LIVE';
+        }
+      });
+
+      State.shakaPlayer.addEventListener('stalldetected', function() {
+        Log.write('stall detected', 0, 0, 'warn');
+      });
+
+      State.shakaPlayer.addEventListener('trackschanged', function() {
+        const texts = State.shakaPlayer.getTextTracks() || [];
+        if (texts.length === 0) return;
+        try { State.shakaPlayer.selectTextTrack(texts[0]); } catch (_) {}
+        // Shaka 5: selectTextTrack does NOT toggle visibility on its own.
+        // setTextTrackVisibility(true) is what actually causes Shaka to
+        // download text segments and feed them to the text displayer.
+        try {
+          if (typeof State.shakaPlayer.setTextTrackVisibility === 'function') {
+            State.shakaPlayer.setTextTrackVisibility(true);
+          }
+        } catch (_) {}
+        // Bind/refresh cue listeners on whatever native textTracks exist
+        // right now (more may show up later via the addtrack watcher).
+        Captions.bindAllTracks(vid);
+        Log.write('CC: ' + texts.length + ' track(s) enabled', 0, 0, 'ok');
+      });
+
+      vid.addEventListener('playing', function onPlay() {
+        vid.removeEventListener('playing', onPlay);
+        Dom.byId('vov').classList.add('hide');
+        tag.style.color = 'var(--gn)';
+        tag.textContent = 'LIVE';
+        Log.write('player started', 0, 0, 'ok');
+        const ac = Dom.byId('audioControls');
+        if (ac) ac.style.display = 'flex';
+        const slider = Dom.byId('volSlider');
+        if (slider) slider.value = 0;
+      });
+    },
+
+    loadAndPlay: async function(vid, btn, tag, url) {
+      try {
+        await State.shakaPlayer.load(url);
+        // Shaka 5: use updateStartTime() instead of assigning to
+        // video.currentTime during startup.
+        try {
+          const sr = State.shakaPlayer.seekRange();
+          if (sr && isFinite(sr.end) && sr.end > sr.start) {
+            const target = Math.max(sr.start, sr.end - 3);
+            if (typeof State.shakaPlayer.updateStartTime === 'function') {
+              State.shakaPlayer.updateStartTime(target);
+            } else if (Math.abs(vid.currentTime - target) > 0.5) {
+              vid.currentTime = target;
+            }
+          }
+        } catch (e) {}
+
+        vid.muted = true;
+        try {
+          const pp = vid.play();
+          if (pp && typeof pp.catch === 'function') {
+            pp.catch(function(err) {
+              Log.write('autoplay blocked: ' + (err && err.message || err), 0, 0, 'warn');
+            });
+          }
+        } catch (e) {}
+
+        btn.classList.add('on');
+        btn.innerHTML = '&#9632; PREVIEW';
+        tag.style.color = 'var(--am)';
+        tag.textContent = 'BUFFERING';
+      } catch (e) {
+        Errors.banner('load: ' + (e && e.message || e));
+        Log.write('load failed: ' + (e && e.message || e), 0, 0, 'err');
+        State.errCount++;
+        Errors.updateBadge();
+        try { State.shakaPlayer.destroy(); } catch (_) {}
+        State.shakaPlayer = null;
+      }
+    },
+
+    // ---------------------------------------------------------------
+    // dash.js engine: parallel start path. Native HTMLVideoElement
+    // textTracks get cuechange events the same way Shaka feeds them,
+    // so the existing Captions block requires no changes.
+    // ---------------------------------------------------------------
+    startDashJs: async function() {
+      if (typeof dashjs === 'undefined') {
+        Errors.banner('dash.js failed to load from CDN');
+        return;
+      }
+      if (!State.currentStream) {
+        Dom.byId('mainStatus').textContent = 'select a stream first';
+        return;
+      }
+
+      const urls = Streams.manifestUrls();
+      let url = urls.proxy;
+      let playerSource = 'proxy';
+      if (urls.origin) {
+        try {
+          const r = await fetch(urls.origin, { cache: 'no-store', mode: 'cors' });
+          if (r.ok) { url = urls.origin; playerSource = 'origin'; }
+        } catch (e) {}
+      }
+
+      const vid = Dom.byId('videoEl');
+      const btn = Dom.byId('btnPlay');
+      const tag = Dom.byId('tagPlayer');
+
+      Dom.byId('vov').innerHTML = '<span style="font-size:10px;font-family:var(--mo);color:var(--am)">connecting via ' + playerSource + ' (dash.js)…</span>';
+      Log.write('engine: dash.js ' + (dashjs.Version || '?') + ' | source: ' + playerSource, 0, 0,
+        playerSource === 'origin' ? 'ok' : 'warn');
+
+      State.dashPlayer = dashjs.MediaPlayer().create();
+
+      try {
+        State.dashPlayer.updateSettings({
+          debug: { logLevel: 2 },
+          streaming: {
+            delay: { liveDelay: 3 },
+            liveCatchup: {
+              enabled: true,
+              minDrift: 0.05,
+              maxDrift: 1,
+              playbackRate: { min: -0.05, max: 0.06 },
+            },
+            buffer: {
+              fastSwitchEnabled: true,
+              bufferTimeAtTopQuality: 6,
+              bufferToKeep: 8,
+            },
+            text: {
+              defaultEnabled: true,
+              defaultLanguage: 'eng',
+              // Force dash.js to dispatch CUE_ENTER/CUE_EXIT events
+              // instead of painting captions into its own internal
+              // <div>. We render through #captionContainer ourselves so
+              // the overlay matches the Shaka path visually.
+              dispatchForManualRendering: true,
+            },
+            abr: { autoSwitchBitrate: { video: false, audio: false } },
+          },
+        });
+      } catch (e) {
+        Log.write('dashjs settings failed: ' + (e && e.message || e), 0, 0, 'warn');
+      }
+
+      try {
+        if (typeof State.dashPlayer.setTextDefaultEnabled === 'function') {
+          State.dashPlayer.setTextDefaultEnabled(true);
+        }
+      } catch (_) {}
+
+      const ev = dashjs.MediaPlayer.events;
+      State.dashPlayer.on(ev.ERROR, function(e) {
+        const err = (e && e.error) || {};
+        const msg = err.message || err.code || JSON.stringify(err) || 'unknown';
+        Errors.banner('dashjs: ' + msg);
+        Log.write('dashjs: ' + msg, 0, 0, 'err');
+        State.errCount++;
+        Errors.updateBadge();
+        Metrics.update(State.lastParsed);
+      });
+      State.dashPlayer.on(ev.BUFFER_EMPTY, function() {
+        tag.style.color = 'var(--am)';
+        tag.textContent = 'BUFFERING';
+        Log.write('buffer empty', 0, 0, 'warn');
+      });
+      State.dashPlayer.on(ev.BUFFER_LOADED, function() {
+        tag.style.color = 'var(--gn)';
+        tag.textContent = 'LIVE';
+      });
+      State.dashPlayer.on(ev.PLAYBACK_PLAYING, function() {
+        Dom.byId('vov').classList.add('hide');
+        tag.style.color = 'var(--gn)';
+        tag.textContent = 'LIVE';
+        Log.write('player started', 0, 0, 'ok');
+        const ac = Dom.byId('audioControls');
+        if (ac) ac.style.display = 'flex';
+        const slider = Dom.byId('volSlider');
+        if (slider) slider.value = 0;
+      });
+      State.dashPlayer.on(ev.PLAYBACK_STALLED, function() {
+        Log.write('stall detected', 0, 0, 'warn');
+      });
+      State.dashPlayer.on(ev.FRAGMENT_LOADING_COMPLETED, function(e) {
+        const req = e && e.request;
+        if (!req) return;
+        const u = req.url || '';
+        const bytes = (e.response && e.response.byteLength) || (req.bytesLoaded || 0);
+        Log.write(u, 0, bytes, 'ok');
+      });
+      State.dashPlayer.on(ev.TEXT_TRACKS_ADDED, function(e) {
+        const tracks = (e && e.tracks) || [];
+        Log.write('CC: ' + tracks.length + ' track(s) added (dashjs)', 0, 0, 'ok');
+        // Pick the first English captions/subtitles track if we can,
+        // otherwise fall back to track 0. dash.js's CC1…CC4 split
+        // produces multiple tracks; we want the first English one.
+        let pick = 0;
+        for (let i = 0; i < tracks.length; i++) {
+          const t = tracks[i];
+          if ((t.lang || t.language || '').toLowerCase().indexOf('en') === 0) {
+            pick = i;
+            break;
+          }
+        }
+        try {
+          if (tracks.length > 0 &&
+              typeof State.dashPlayer.setTextTrack === 'function') {
+            State.dashPlayer.setTextTrack(pick);
+            Log.write('CC: dash.js track ' + pick + ' selected', 0, 0, 'ok');
+          }
+        } catch (_) {}
+      });
+
+      // Manual cue dispatch path: dash.js fires CUE_ENTER when a cue
+      // becomes active and CUE_EXIT when it ends. We keep the active
+      // set in Captions._dashCueStore and repaint on every change.
+      State.dashPlayer.on(ev.CUE_ENTER, Captions.onDashCueEnter);
+      State.dashPlayer.on(ev.CUE_EXIT, Captions.onDashCueExit);
+
+      State.dashPlayer.on(ev.CAPTION_RENDERED, function() {
+        if (!State._dashjsCcHeartbeat) {
+          State._dashjsCcHeartbeat = true;
+          Log.write('CC: dash.js rendered first caption', 0, 0, 'ok');
+        }
+      });
+
+      Captions.attachTrackWatcher(vid);
+
+      try {
+        State.dashPlayer.initialize(vid, url, true);
+      } catch (e) {
+        Errors.banner('initialize failed: ' + (e && e.message || e));
+        Log.write('initialize failed: ' + (e && e.message || e), 0, 0, 'err');
+        try { State.dashPlayer.destroy(); } catch (_) {}
+        State.dashPlayer = null;
+        return;
+      }
+
+      vid.muted = true;
+      btn.classList.add('on');
+      btn.innerHTML = '&#9632; PREVIEW';
+      tag.style.color = 'var(--am)';
+      tag.textContent = 'BUFFERING';
+
+      Player.startDashJsStatsPoll(vid);
+    },
+
+    startDashJsStatsPoll: function(vid) {
+      State.statsTimer = setInterval(function() {
+        if (!State.dashPlayer) return;
+        try {
+          let buf = 0;
+          try { buf = State.dashPlayer.getBufferLength('video') || 0; } catch (_) {}
+          let br = 0;
+          try {
+            const idx = State.dashPlayer.getQualityFor('video');
+            const list = State.dashPlayer.getBitrateInfoListFor('video') || [];
+            if (list[idx]) br = list[idx].bitrate;
+          } catch (_) {}
+          const dr = (vid.webkitDroppedFrameCount != null) ? vid.webkitDroppedFrameCount : 0;
+
+          const bufEl = Dom.byId('vstBuf');
+          bufEl.textContent = buf > 0 ? buf.toFixed(1) + 's' : '—';
+          bufEl.className = buf === 0 ? 'mu' : buf < 1 ? 'rd' : buf < 2 ? 'am' : 'gn';
+          Dom.byId('vstBr').textContent = br ? (br / 1000).toFixed(0) + 'k' : '—';
+          Dom.byId('vstBr').className = br ? 'cy' : 'mu';
+          Dom.byId('vstDr').textContent = dr || '—';
+          Dom.byId('vstDr').className = dr > 5 ? 'am' : 'mu';
+
+          Captions.bindAllTracks(vid);
+          Captions.repaint(vid);
+        } catch (e) {}
+      }, 1000);
+    },
+
+    startStatsPoll: function(vid) {
+      State.statsTimer = setInterval(function() {
+        if (!State.shakaPlayer) return;
+        try {
+          const stats = State.shakaPlayer.getStats();
+          let buf = 0;
+          try {
+            const info = State.shakaPlayer.getBufferedInfo();
+            const now = vid.currentTime;
+            (info && info.video || []).forEach(function(r) {
+              if (r.start <= now && now <= r.end) buf = Math.max(buf, r.end - now);
+            });
+          } catch (_) {}
+
+          const br = stats && stats.estimatedBandwidth;
+          const dr = stats && stats.droppedFrames != null ? stats.droppedFrames : 0;
+
+          const bufEl = Dom.byId('vstBuf');
+          bufEl.textContent = buf > 0 ? buf.toFixed(1) + 's' : '—';
+          bufEl.className = buf === 0 ? 'mu' : buf < 1 ? 'rd' : buf < 2 ? 'am' : 'gn';
+          Dom.byId('vstBr').textContent = br ? (br / 1000).toFixed(0) + 'k' : '—';
+          Dom.byId('vstBr').className = br ? 'cy' : 'mu';
+          Dom.byId('vstDr').textContent = dr || '—';
+          Dom.byId('vstDr').className = dr > 5 ? 'am' : 'mu';
+
+          // Backstop: re-bind any tracks Shaka may have added since the
+          // last poll, then repaint from current activeCues. The actual
+          // per-cue updates come from cuechange listeners.
+          Captions.bindAllTracks(vid);
+          Captions.repaint(vid);
+        } catch (e) {}
+      }, 1000);
+    },
+  };
+
+  /* ============================= Captions Block =========================== */
+  var Captions = {
+    // Captured cues from the custom Shaka TextDisplayer.
+    _cues: [],
+    _displayerTick: null,
+    _displayerVisible: true,
+
+    // Currently-active cues from dash.js manual-render dispatch,
+    // keyed by cueID so CUE_EXIT can remove them precisely.
+    _dashCueStore: new Map(),
+    _dashCueHeartbeat: false,
+
+    onDashCueEnter: function(e) {
+      if (!e) return;
+      var key = e.cueID || (String(e.start) + ':' + String(e.end));
+      var text = e.text || '';
+      if (!text && e.cueData && typeof e.cueData.text === 'string') {
+        text = e.cueData.text;
+      }
+      if (!text) return;
+      Captions._dashCueStore.set(key, text);
+      if (!Captions._dashCueHeartbeat) {
+        Captions._dashCueHeartbeat = true;
+        Log.write('CC: dash.js first cue received', 0, 0, 'ok');
+      }
+      Captions.renderFromDashStore();
+    },
+
+    onDashCueExit: function(e) {
+      if (!e) return;
+      var key = e.cueID || (String(e.start) + ':' + String(e.end));
+      Captions._dashCueStore.delete(key);
+      Captions.renderFromDashStore();
+    },
+
+    renderFromDashStore: function() {
+      var lines = [];
+      Captions._dashCueStore.forEach(function(text) {
+        if (text) lines.push(text);
+      });
+      Captions.render(lines.join('\n').trim());
+    },
+
+    clearDashStore: function() {
+      Captions._dashCueStore.clear();
+      Captions._dashCueHeartbeat = false;
+      Captions.render('');
+    },
+
+    // Build a TextDisplayer that satisfies the Shaka 5 interface and
+    // forwards cue text into the overlay. We deliberately do not draw
+    // anything ourselves; we just store cues and let the tick repaint
+    // based on video.currentTime.
+    makeDisplayer: function(vid) {
+      var first = true;
+      var startTick = function() {
+        if (Captions._displayerTick) return;
+        Captions._displayerTick = setInterval(function() {
+          Captions.repaintFromCueStore(vid);
+        }, 250);
+      };
+      var stopTick = function() {
+        if (Captions._displayerTick) {
+          clearInterval(Captions._displayerTick);
+          Captions._displayerTick = null;
+        }
+      };
+      return {
+        configure: function(_cueRegions) { /* no-op */ },
+        append: function(cues) {
+          if (!cues || !cues.length) return;
+          if (first) {
+            first = false;
+            Log.write('CC: displayer received first cues (' + cues.length + ')', 0, 0, 'ok');
+            startTick();
+          }
+          for (var i = 0; i < cues.length; i++) {
+            var c = cues[i];
+            if (c == null) continue;
+            // Shaka cues may have nested cues (line layout); flatten to text.
+            var t = Captions._flattenCueText(c).trim();
+            if (!t) continue;
+            Captions._cues.push({
+              startTime: typeof c.startTime === 'number' ? c.startTime : 0,
+              endTime: typeof c.endTime === 'number' ? c.endTime : (typeof c.startTime === 'number' ? c.startTime + 4 : 4),
+              text: t,
+            });
+          }
+          // Cap the buffer so it doesn't grow unbounded.
+          if (Captions._cues.length > 800) {
+            Captions._cues.splice(0, Captions._cues.length - 800);
+          }
+          Captions.repaintFromCueStore(vid);
+        },
+        remove: function(start, end) {
+          if (typeof start !== 'number' || typeof end !== 'number') {
+            Captions._cues = [];
+            return Promise.resolve();
+          }
+          Captions._cues = Captions._cues.filter(function(c) {
+            return !(c.startTime >= start && c.endTime <= end);
+          });
+          return Promise.resolve();
+        },
+        destroy: function() {
+          stopTick();
+          Captions._cues = [];
+          Captions.render('');
+          return Promise.resolve();
+        },
+        isTextVisible: function() { return Captions._displayerVisible; },
+        setTextVisible: function(on) { Captions._displayerVisible = !!on; },
+      };
+    },
+
+    _flattenCueText: function(cue) {
+      if (!cue) return '';
+      var out = '';
+      if (cue.payload != null && typeof cue.payload === 'string' && cue.payload.length) {
+        out = cue.payload;
+      } else if (cue.text != null && typeof cue.text === 'string' && cue.text.length) {
+        out = cue.text;
+      }
+      if ((!out || !out.length) && cue.nestedCues && cue.nestedCues.length) {
+        var parts = [];
+        for (var i = 0; i < cue.nestedCues.length; i++) {
+          var inner = Captions._flattenCueText(cue.nestedCues[i]);
+          if (inner) parts.push(inner);
+        }
+        // The Shaka v5 cue layout uses lineBreak nestedCues to indicate
+        // explicit newlines.
+        out = parts.join('');
+      }
+      if (cue.lineBreak) out += '\n';
+      return out;
+    },
+
+    repaintFromCueStore: function(vid) {
+      if (!Captions._displayerVisible) {
+        Captions.render('');
+        return;
+      }
+      var now = (vid && typeof vid.currentTime === 'number') ? vid.currentTime : 0;
+      var lines = [];
+      for (var i = 0; i < Captions._cues.length; i++) {
+        var c = Captions._cues[i];
+        if (now >= c.startTime - 0.05 && now <= c.endTime + 0.05) {
+          lines.push(c.text);
+        }
+      }
+      // Fall back to native textTracks if our displayer hasn't received
+      // cues yet (e.g. the user-supplied stream uses out-of-band text).
+      if (!lines.length && vid) {
+        try {
+          for (var j = 0; j < vid.textTracks.length; j++) {
+            var tt = vid.textTracks[j];
+            if (tt.mode === 'disabled' || !tt.activeCues) continue;
+            for (var k = 0; k < tt.activeCues.length; k++) {
+              var txt = tt.activeCues[k].text || '';
+              if (txt) lines.push(txt);
+            }
+          }
+        } catch (e) {}
+      }
+      Captions.render(lines.join('\n').trim());
+    },
+
+    // Watch the video element's textTracks list so we catch tracks
+    // Shaka adds *after* trackschanged has already fired. Without this
+    // we routinely miss the only track that ever gets created.
+    attachTrackWatcher: function(vid) {
+      try {
+        if (vid.textTracks._probeWatched) return;
+        vid.textTracks._probeWatched = true;
+        vid.textTracks.addEventListener('addtrack', function(ev) {
+          Captions.bindTrack(ev.track, vid);
+        });
+      } catch (e) {}
+      // Bind any tracks already present.
+      Captions.bindAllTracks(vid);
+    },
+
+    bindAllTracks: function(vid) {
+      try {
+        for (var i = 0; i < vid.textTracks.length; i++) {
+          Captions.bindTrack(vid.textTracks[i], vid);
+        }
+      } catch (e) {}
+    },
+
+    bindTrack: function(track, vid) {
+      if (!track || track._probeBound) {
+        // Even on already-bound tracks, make sure mode is 'hidden' —
+        // Shaka can flip tracks back to 'showing' or 'disabled'.
+        if (track && track.mode !== 'hidden') {
+          try { track.mode = 'hidden'; } catch (_) {}
+        }
+        return;
+      }
+      track._probeBound = true;
+      // Force 'hidden': cues populate activeCues but the browser does
+      // NOT draw its own caption layer over our overlay. (Native default
+      // for newly-added tracks is 'disabled', which would suppress
+      // activeCues entirely.)
+      try { track.mode = 'hidden'; } catch (_) {}
+      track.addEventListener('cuechange', function() {
+        Captions.repaint(vid);
+      });
+      track.addEventListener('addcue', function() {
+        Captions.repaint(vid);
+      });
+      Log.write('CC: track bound (' + (track.kind || '?') + '/' +
+        (track.language || '?') + ')', 0, 0, 'ok');
+    },
+
+    repaint: function(vid) {
+      var text = '';
+      try {
+        for (var i = 0; i < vid.textTracks.length; i++) {
+          var t = vid.textTracks[i];
+          if (t.mode === 'disabled' || !t.activeCues) continue;
+          for (var c = 0; c < t.activeCues.length; c++) {
+            text += (t.activeCues[c].text || '') + '\n';
+          }
+        }
+      } catch (e) {}
+      Captions.render(text.trim());
+    },
+
+    render: function(text) {
+      const cc = Dom.byId('captionContainer');
+      if (!cc) return;
+      if (!text) {
+        if (cc.innerHTML !== '') cc.innerHTML = '';
+        State.lastCCText = '';
+        return;
+      }
+      // Render each newline-separated cue as its own pill so multi-line
+      // captions stack the way the user expects.
+      const lines = text.split(/\r?\n/).filter(Boolean);
+      cc.innerHTML = lines
+        .map(function(l) { return '<span class="cc-line">' + Utils.escHtml(l) + '</span>'; })
+        .join('<br>');
+      if (text !== State.lastCCText) {
+        State.lastCCText = text;
+        Log.write('CC: ' + text.replace(/\n/g, ' / '), 0, 0, 'ok');
+      }
+    },
+  };
+
+  /* ============================== Errors Block ============================ */
+  var Errors = {
+    updateBadge: function() {
+      const total = State.errCount + State.segErrCount;
+      Dom.byId('sErrWrap').style.display = total > 0 ? '' : 'none';
+      Dom.byId('sErrBadge').textContent = total + ' ERR';
+    },
+
+    banner: function(msg) {
+      const el = Dom.byId('perr');
+      el.style.display = 'block';
+      el.textContent = '! ' + msg;
+      setTimeout(function() { el.style.display = 'none'; }, 10000);
+    },
+  };
+
+  /* =============================== Log Block ============================== */
+  var Log = {
+    write: function(url, ms, bytes, cls) {
+      State.logCount++;
+      Dom.byId('tagLog').textContent = State.logCount;
+      const t = new Date().toLocaleTimeString('en', { hour12: false });
+      const short = String(url).split('/').pop().split('?')[0] || String(url).substring(0, 40);
+      const sz = bytes > 1024 ? (bytes / 1024).toFixed(1) + 'k' : bytes ? bytes + 'b' : '—';
+      const msStr = typeof ms === 'number' && ms > 0 ? ms + 'ms' : '—';
+      const rc = typeof ms === 'number' && ms > 1500 && cls !== 'err' ? 'warn' : cls;
+      State.logRows.unshift({ t: t, short: short, ms: msStr, sz: sz, rc: rc, url: String(url) });
+      if (State.logRows.length > 400) State.logRows.pop();
+
+      let h = '';
+      for (const r of State.logRows.slice(0, 120)) {
+        h += `<log-row class="${r.rc}" title="${r.url}">` +
+          `<span class="lt">${r.t}</span>` +
+          `<span class="lu">${r.short}</span>` +
+          `<span class="lm">${r.ms}</span>` +
+          `<span class="ls">${r.sz}</span>` +
+          `</log-row>`;
+      }
+      Dom.byId('logWrap').innerHTML = h;
+    },
+
+    exportCsv: function() {
+      if (!State.logRows.length) {
+        alert('No log entries yet.');
+        return;
+      }
+      const hdr = 'TIME,URL,MS,BYTES,STATUS\n';
+      const rows = State.logRows.map(function(r) {
+        return `${r.t},"${r.url}",${r.ms.replace('ms','')},${r.sz.replace(/[kb]/gi,'')},${r.rc}`;
+      }).join('\n');
+      const a = document.createElement('a');
+      a.href = 'data:text/csv;charset=utf-8,' + encodeURIComponent(hdr + rows);
+      a.download = 'dash_log_' + Date.now() + '.csv';
+      a.click();
+    },
+  };
+
+  /* ============================== Audio Block ============================= */
+  var Audio = {
+    toggleMute: function() {
+      const vid = Dom.byId('videoEl');
+      const btn = Dom.byId('btnMute');
+      const slider = Dom.byId('volSlider');
+      if (vid.muted) {
+        vid.muted = false;
+        vid.volume = parseFloat(slider.value) || 0.8;
+        slider.value = vid.volume;
+        btn.textContent = 'VOL';
+        btn.style.color = 'var(--gn)';
+        btn.style.borderColor = 'var(--gn)';
+      } else {
+        vid.muted = true;
+        btn.textContent = 'MUTED';
+        btn.style.color = 'var(--mu)';
+        btn.style.borderColor = 'var(--br2)';
+      }
+    },
+
+    setVolume: function(val) {
+      const vid = Dom.byId('videoEl');
+      const btn = Dom.byId('btnMute');
+      vid.volume = parseFloat(val);
+      if (parseFloat(val) === 0) {
+        vid.muted = true;
+        btn.textContent = 'MUTED';
+        btn.style.color = 'var(--mu)';
+        btn.style.borderColor = 'var(--br2)';
+      } else {
+        vid.muted = false;
+        btn.textContent = 'VOL';
+        btn.style.color = 'var(--gn)';
+        btn.style.borderColor = 'var(--gn)';
+      }
+    },
+  };
+
+  /* ============================= Metrics Block ============================ */
+  var Metrics = {
+    update: function(mpd) {
+      const avg = State.fetchTimes.length
+        ? Math.round(State.fetchTimes.reduce(function(a, b) { return a + b; }) / State.fetchTimes.length)
+        : 0;
+      const last = State.fetchTimes.length ? State.fetchTimes[State.fetchTimes.length - 1] : 0;
+      const totalErr = State.errCount + State.segErrCount;
+
+      Dom.byId('mFetches').textContent = State.fetchCount;
+      Dom.byId('mFetches').className = State.fetchCount > 0 ? 'gn' : 'mu';
+      Dom.byId('mLast').textContent = last ? last + 'ms' : '—';
+      Dom.byId('mLast').className = last > 1000 ? 'am' : last > 0 ? 'gn' : 'mu';
+      Dom.byId('mAvg').textContent = avg ? avg + 'ms' : '—';
+      Dom.byId('mAvg').className = avg > 1000 ? 'am' : avg > 0 ? 'gn' : 'mu';
+      Dom.byId('mErrors').textContent = totalErr;
+      Dom.byId('mErrors').className = totalErr > 0 ? 'rd' : 'mu';
+
+      if (mpd) {
+        const v = mpd.adaptationSets.find(function(a) { return a.contentType === 'video'; });
+        const au = mpd.adaptationSets.find(function(a) { return a.contentType === 'audio'; });
+
+        Dom.byId('mVSegs').textContent = v?.reps[0]?.segments?.length || '—';
+        Dom.byId('mVSegs').className = v?.reps[0]?.segments?.length ? 'gn' : 'mu';
+        Dom.byId('mASegs').textContent = au?.reps[0]?.segments?.length || '—';
+        Dom.byId('mASegs').className = au?.reps[0]?.segments?.length ? 'gn' : 'mu';
+
+        const vr = v?.reps[0];
+        Dom.byId('mSegDur').textContent = vr?.segments[0]
+          ? ((vr.segments[0].d / vr.timescale).toFixed(2) + 's')
+          : '—';
+        Dom.byId('mSegDur').className = 'cy';
+
+        let tb = 0;
+        mpd.adaptationSets.forEach(function(a) {
+          a.reps.forEach(function(r) { tb += r.bandwidth; });
+        });
+        Dom.byId('mBw').textContent = tb ? (tb / 1000).toFixed(0) + 'k' : '—';
+        Dom.byId('mBw').className = 'cy';
+
+        const M = 6000;
+        if (mpd.latI != null) {
+          Dom.byId('latIngestV').textContent = mpd.latI + 'ms';
+          Dom.byId('latIngestFill').style.width = Math.min(100, mpd.latI / M * 100).toFixed(1) + '%';
+          Dom.byId('latIngestFill').style.background =
+            mpd.latI < 500 ? 'var(--gn)' : mpd.latI < 2000 ? 'var(--am)' : 'var(--rd)';
+        }
+        if (mpd.latE != null) {
+          Dom.byId('latE2eV').textContent = mpd.latE + 'ms';
+          Dom.byId('latE2eFill').style.width = Math.min(100, mpd.latE / M * 100).toFixed(1) + '%';
+          Dom.byId('latE2eFill').style.background =
+            mpd.latE < 1000 ? 'var(--gn)' : mpd.latE < 3000 ? 'var(--am)' : 'var(--rd)';
+        }
+      }
+      Metrics.updateManifestAge();
+    },
+
+    updateManifestAge: function() {
+      if (!State.lastPublishTime || isNaN(State.lastPublishTime)) return;
+      const ms = Date.now() - State.lastPublishTime.getTime();
+      Dom.byId('latAgeV').textContent = (ms / 1000).toFixed(1) + 's';
+      const pct = Math.min(100, ms / 10000 * 100);
+      Dom.byId('latAgeFill').style.width = pct.toFixed(1) + '%';
+      Dom.byId('latAgeFill').style.background =
+        ms < 3000 ? 'var(--gn)' : ms < 8000 ? 'var(--am)' : 'var(--rd)';
+    },
+  };
+
+  /* ============================== Engine Block ============================ */
+  var Engine = {
+    toggle: function() {
+      // Tear down whichever engine is running so the next ▶ PREVIEW
+      // click spins up the newly-selected one.
+      Player.stop();
+      State.engine = State.engine === 'shaka' ? 'dashjs' : 'shaka';
+      try { localStorage.setItem('probeEngine', State.engine); } catch (_) {}
+      Engine.updateButton();
+      Log.write('engine switched → ' + State.engine, 0, 0, 'ok');
+      State._dashjsCcHeartbeat = false;
+      Captions.clearDashStore();
+    },
+
+    updateButton: function() {
+      const btn = Dom.byId('btnEngine');
+      if (!btn) return;
+      const isShaka = State.engine === 'shaka';
+      btn.textContent = 'ENGINE: ' + (isShaka ? 'SHAKA' : 'DASH.JS');
+      btn.style.color = isShaka ? 'var(--cy)' : 'var(--am)';
+      btn.style.borderColor = isShaka ? 'var(--cy)' : 'var(--am)';
+    },
+  };
+
+  /* ============================== Polling Block =========================== */
+  var Polling = {
+    toggleAutoPoll: function() {
+      const btn = Dom.byId('btnPoll');
+      if (State.pollTimer) {
+        clearInterval(State.pollTimer);
+        State.pollTimer = null;
+        btn.classList.remove('on');
+        btn.textContent = 'AUTO-POLL 2s';
+      } else {
+        btn.classList.add('on');
+        btn.textContent = '■ POLLING';
+        Fetch.run();
+        State.pollTimer = setInterval(Fetch.run, 2000);
+      }
+    },
+
+    toggleSegFetch: function() {
+      const btn = Dom.byId('btnSeg');
+      State.segFetchOn = !State.segFetchOn;
+      btn.classList.toggle('on', State.segFetchOn);
+      btn.textContent = State.segFetchOn ? '■ SEG FETCH' : 'FETCH SEGS';
+      if (State.lastParsed) Manifest.renderTracks(State.lastParsed);
+    },
+  };
+
+  /* =============================== Init Block ============================= */
+  var Init = {
+    bindEscape: function() {
+      document.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape') Picker.close();
+      });
+    },
+
+    startTicker: function() {
+      setInterval(function() {
+        Dom.byId('sTick').textContent = new Date().toLocaleTimeString('en', { hour12: false });
+        Metrics.updateManifestAge();
+      }, 1000);
+    },
+  };
+
+  /* ============================== Public Block ============================ */
+  var Public = {
+    loadStreams: Streams.loadFromProxy,
+    loadDirect: Streams.loadDirect,
+    openPicker: Picker.open,
+    closePicker: Picker.close,
+    doFetch: Fetch.run,
+    togglePoll: Polling.toggleAutoPoll,
+    togglePlayer: Player.toggle,
+    toggleEngine: Engine.toggle,
+    toggleSegFetch: Polling.toggleSegFetch,
+    exportLog: Log.exportCsv,
+    toggleMute: Audio.toggleMute,
+    setVolume: Audio.setVolume,
+  };
+
+  Init.bindEscape();
+  Init.startTicker();
+  Engine.updateButton();
+
+  return {
+    State: State,
+    Dom: Dom,
+    Utils: Utils,
+    Streams: Streams,
+    Picker: Picker,
+    Fetch: Fetch,
+    Manifest: Manifest,
+    Segments: Segments,
+    Player: Player,
+    Engine: Engine,
+    Captions: Captions,
+    Errors: Errors,
+    Log: Log,
+    Audio: Audio,
+    Metrics: Metrics,
+    Polling: Polling,
+    Init: Init,
+    Public: Public,
+  };
+})();
+
+window.ProbeApp = ProbeApp;
+
+function loadStreams()    { return ProbeApp.Public.loadStreams.apply(null, arguments); }
+function loadDirect()     { return ProbeApp.Public.loadDirect.apply(null, arguments); }
+function openPicker()     { return ProbeApp.Public.openPicker.apply(null, arguments); }
+function closePicker()    { return ProbeApp.Public.closePicker.apply(null, arguments); }
+function doFetch()        { return ProbeApp.Public.doFetch.apply(null, arguments); }
+function togglePoll()     { return ProbeApp.Public.togglePoll.apply(null, arguments); }
+function togglePlayer()   { return ProbeApp.Public.togglePlayer.apply(null, arguments); }
+function toggleEngine()   { return ProbeApp.Public.toggleEngine.apply(null, arguments); }
+function toggleSegFetch() { return ProbeApp.Public.toggleSegFetch.apply(null, arguments); }
+function exportLog()      { return ProbeApp.Public.exportLog.apply(null, arguments); }
+function toggleMute()     { return ProbeApp.Public.toggleMute.apply(null, arguments); }
+function setVolume(v)     { return ProbeApp.Public.setVolume.apply(null, arguments); }
+</script>
+</body>
+</html>

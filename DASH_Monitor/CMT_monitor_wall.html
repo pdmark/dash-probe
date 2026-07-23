@@ -1,0 +1,2244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>CMT Monitor Wall</title>
+<!-- Shaka Player 5.x (HLS/DASH playback) -->
+<script src="https://cdn.jsdelivr.net/npm/shaka-player@5.0.10/dist/shaka-player.compiled.min.js"></script>
+<!-- SheetJS (xlsx) — parse the linked workbook in-browser -->
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@400;500&family=Inter:wght@400;500;600&display=swap');
+
+:root {
+  --bg: #07090d;
+  --s1: #0c1018;
+  --s2: #111822;
+  --s3: #171f2e;
+  --br: #1c2b3e;
+  --br2: #243550;
+  --tx: #b0cce6;
+  --mu: #3f5f7f;
+  --dim: #273d55;
+  --cy: #00c4e8;
+  --gn: #00e080;
+  --am: #ffa820;
+  --rd: #ff3248;
+  --bl: #4a8fff;
+  --pu: #8855ff;
+  --mo: 'Roboto Mono', monospace;
+  --sa: 'Inter', sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0
+}
+
+html,
+body {
+  height: 100%;
+  background: var(--bg);
+  color: var(--tx);
+  font-family: var(--sa);
+  overflow: hidden
+}
+
+#setup {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  padding: 20px;
+  overflow-y: auto
+}
+
+.setup-card {
+  background: var(--s1);
+  border: 1px solid var(--br2);
+  border-radius: 8px;
+  padding: 24px;
+  width: 100%;
+  max-width: 720px
+}
+
+.setup-title {
+  font-family: var(--mo);
+  font-size: 13px;
+  letter-spacing: 3px;
+  color: var(--cy);
+  margin-bottom: 14px
+}
+
+.setup-title em {
+  color: var(--gn);
+  font-style: normal
+}
+
+.row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-top: 12px
+}
+
+.row > label {
+  font-family: var(--mo);
+  font-size: 10px;
+  color: var(--mu);
+  letter-spacing: 1px;
+  min-width: 92px
+}
+
+.grid-btns {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap
+}
+
+.gb {
+  font-family: var(--mo);
+  font-size: 11px;
+  padding: 4px 12px;
+  background: var(--s3);
+  border: 1px solid var(--br2);
+  border-radius: 3px;
+  color: var(--mu);
+  cursor: pointer
+}
+
+.gb.sel {
+  background: var(--br2);
+  color: var(--cy);
+  border-color: var(--cy)
+}
+
+.btn {
+  font-family: var(--sa);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 7px 20px;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer
+}
+
+.btn:hover {
+  opacity: .85
+}
+
+#btnLaunch {
+  background: var(--cy);
+  color: #000;
+  margin-left: auto
+}
+
+#btnLaunch:disabled {
+  background: var(--dim);
+  color: var(--mu);
+  cursor: not-allowed;
+  opacity: 1
+}
+
+.hint {
+  font-family: var(--mo);
+  font-size: 10px;
+  color: var(--dim);
+  margin-top: 12px;
+  line-height: 1.7
+}
+
+.muted {
+  font-family: var(--mo);
+  font-size: 10px;
+  color: var(--mu)
+}
+
+/* ---- file link / drop zone ---- */
+.drop {
+  margin-top: 10px;
+  border: 1px dashed var(--br2);
+  border-radius: 6px;
+  padding: 14px;
+  text-align: center;
+  font-family: var(--mo);
+  font-size: 10px;
+  color: var(--dim);
+  letter-spacing: 1px;
+  transition: border-color .2s, color .2s, background .2s
+}
+
+.drop.over {
+  border-color: var(--cy);
+  color: var(--cy);
+  background: rgba(0, 196, 232, .05)
+}
+
+#sheetSel {
+  background: #050709;
+  border: 1px solid var(--br2);
+  border-radius: 3px;
+  color: var(--cy);
+  font-family: var(--mo);
+  font-size: 11px;
+  padding: 5px 9px;
+  outline: none
+}
+
+.chk {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--mo);
+  font-size: 11px;
+  color: var(--tx);
+  cursor: pointer
+}
+
+.chk input {
+  accent-color: var(--cy)
+}
+
+#chFilter {
+  flex: 1;
+  min-width: 160px;
+  background: #050709;
+  border: 1px solid var(--br2);
+  border-radius: 3px;
+  color: var(--cy);
+  font-family: var(--mo);
+  font-size: 11px;
+  padding: 5px 9px;
+  outline: none
+}
+
+#chFilter:focus {
+  border-color: var(--cy)
+}
+
+/* ---- channel picker ---- */
+.ch-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(116px, 1fr));
+  gap: 4px;
+  max-height: 300px;
+  overflow-y: auto;
+  margin-top: 8px;
+  padding: 8px;
+  background: #050709;
+  border: 1px solid var(--br2);
+  border-radius: 4px
+}
+
+.ch-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--mo);
+  font-size: 10px;
+  color: var(--mu);
+  padding: 3px 6px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis
+}
+
+.ch-item:hover {
+  border-color: var(--br2)
+}
+
+.ch-item.on {
+  color: var(--cy);
+  border-color: var(--br2);
+  background: var(--s3)
+}
+
+.ch-item input {
+  accent-color: var(--cy);
+  flex-shrink: 0
+}
+
+.ch-item span {
+  overflow: hidden;
+  text-overflow: ellipsis
+}
+
+.ch-empty {
+  grid-column: 1 / -1;
+  text-align: center;
+  font-family: var(--mo);
+  font-size: 10px;
+  color: var(--dim);
+  padding: 16px
+}
+
+/* ===================== Wall ===================== */
+#wall {
+  height: 100%;
+  display: none;
+  flex-direction: column
+}
+
+#wall.active {
+  display: flex
+}
+
+wall-hdr {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 12px;
+  background: var(--s1);
+  border-bottom: 1px solid var(--br2);
+  flex-shrink: 0
+}
+
+.wlogo {
+  font-family: var(--mo);
+  font-size: 12px;
+  letter-spacing: 3px;
+  color: var(--cy)
+}
+
+.wlogo em {
+  color: var(--gn);
+  font-style: normal
+}
+
+.wlogo small {
+  font-family: var(--mo);
+  font-size: 8px;
+  letter-spacing: 2px;
+  color: var(--mu);
+  margin-left: 6px
+}
+
+#wallInfo {
+  font-family: var(--mo);
+  font-size: 10px;
+  color: var(--mu)
+}
+
+#btnToggleLog,
+#btnBack {
+  font-family: var(--sa);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 12px;
+  background: var(--s3);
+  border: 1px solid var(--br2);
+  border-radius: 3px;
+  color: var(--mu);
+  cursor: pointer
+}
+
+#btnBack {
+  margin-left: auto
+}
+
+wall-body {
+  flex: 1;
+  display: flex;
+  overflow: hidden;
+  min-height: 0
+}
+
+#grid {
+  flex: 1;
+  display: grid;
+  gap: 2px;
+  padding: 2px;
+  background: #000;
+  overflow: hidden
+}
+
+.tile {
+  position: relative;
+  background: #000;
+  overflow: hidden;
+  cursor: pointer
+}
+
+.tile::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 2px solid transparent;
+  pointer-events: none;
+  z-index: 10;
+  transition: border-color .3s
+}
+
+.tile.t-live::before {
+  border-color: rgba(0, 224, 128, .2)
+}
+
+.tile.t-err::before {
+  border-color: var(--rd);
+  animation: berr .6s infinite
+}
+
+.tile.t-buf::before {
+  border-color: var(--am)
+}
+
+@keyframes berr {
+
+  0%,
+  100% {
+    border-color: var(--rd)
+  }
+
+  50% {
+    border-color: rgba(255, 50, 72, .25)
+  }
+}
+
+.tile video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain
+}
+
+.tile-hover {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, .5);
+  opacity: 0;
+  transition: opacity .2s;
+  z-index: 9;
+  pointer-events: none
+}
+
+.tile:hover .tile-hover {
+  opacity: 1
+}
+
+.tile-hover span {
+  font-family: var(--mo);
+  font-size: 10px;
+  color: #fff;
+  letter-spacing: 1px
+}
+
+.ttop {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 7px;
+  background: linear-gradient(rgba(0, 0, 0, .8), transparent)
+}
+
+.tdot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--dim);
+  flex-shrink: 0
+}
+
+.tdot.live {
+  background: var(--gn);
+  animation: dp 1.2s infinite
+}
+
+.tdot.err {
+  background: var(--rd);
+  animation: dp .5s infinite
+}
+
+.tdot.buf {
+  background: var(--am);
+  animation: dp .8s infinite
+}
+
+@keyframes dp {
+
+  0%,
+  100% {
+    opacity: 1
+  }
+
+  50% {
+    opacity: .2
+  }
+}
+
+.tname {
+  font-family: var(--mo);
+  font-size: 10px;
+  color: #fff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: 1;
+  opacity: .9
+}
+
+.tsrc {
+  font-family: var(--mo);
+  font-size: 8px;
+  padding: 1px 4px;
+  border-radius: 2px;
+  flex-shrink: 0;
+  letter-spacing: .5px;
+  background: rgba(74, 143, 255, .15);
+  color: var(--bl);
+  border: 1px solid rgba(74, 143, 255, .4)
+}
+
+.tlow {
+  font-family: var(--mo);
+  font-size: 8px;
+  padding: 1px 4px;
+  border-radius: 2px;
+  flex-shrink: 0;
+  letter-spacing: .5px;
+  background: rgba(136, 85, 255, .15);
+  color: var(--pu);
+  border: 1px solid rgba(136, 85, 255, .4);
+  display: none
+}
+
+.teb {
+  font-family: var(--mo);
+  font-size: 9px;
+  background: var(--rd);
+  color: #fff;
+  padding: 1px 5px;
+  border-radius: 2px;
+  display: none;
+  flex-shrink: 0
+}
+
+.tcc {
+  font-family: var(--mo);
+  font-size: 9px;
+  padding: 1px 5px;
+  border-radius: 2px;
+  flex-shrink: 0;
+  border: 1px solid var(--dim);
+  color: var(--dim)
+}
+
+.tcc.found {
+  border-color: var(--am);
+  color: var(--am)
+}
+
+.tcc.active {
+  border-color: var(--gn);
+  color: var(--gn);
+  animation: dp .8s infinite
+}
+
+/* Per-tile caption overlay. Sits above the bottom stats strip. */
+.tcap {
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  bottom: 56px;
+  z-index: 6;
+  pointer-events: none;
+  text-align: center;
+  font-family: sans-serif;
+  color: #fff;
+  text-shadow: 0 0 3px #000, 1px 1px 2px #000;
+  font-size: 11px;
+  line-height: 1.3
+}
+
+.tcap .cc-line {
+  display: inline-block;
+  background: rgba(0, 0, 0, .6);
+  padding: 1px 6px;
+  border-radius: 3px;
+  white-space: pre-wrap;
+  max-width: 100%
+}
+
+/* Hide per-tile captions in dense walls — tiles are too small to read. */
+#wall.dense .tcap {
+  display: none
+}
+
+.tbot {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 5;
+  background: rgba(0, 0, 0, .72);
+  padding: 4px 6px 3px
+}
+
+.seg-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 3px
+}
+
+.seg-row {
+  display: flex;
+  align-items: center;
+  gap: 3px
+}
+
+.seg-row-lbl {
+  font-family: var(--mo);
+  font-size: 8px;
+  width: 9px;
+  flex-shrink: 0
+}
+
+.seg-row-lbl.v {
+  color: var(--bl)
+}
+
+.seg-row-lbl.a {
+  color: var(--pu)
+}
+
+.seg-blocks {
+  display: flex;
+  gap: 1px;
+  flex: 1;
+  overflow: hidden;
+  height: 8px;
+  align-items: center
+}
+
+.sb {
+  height: 7px;
+  flex: 1;
+  min-width: 6px;
+  max-width: 18px;
+  border-radius: 1px
+}
+
+.sb.v {
+  background: var(--bl);
+  opacity: .5
+}
+
+.sb.v.fresh {
+  opacity: .9
+}
+
+.sb.v.edge {
+  background: var(--rd);
+  opacity: 1;
+  animation: dp .7s infinite
+}
+
+.sb.a {
+  background: var(--pu);
+  opacity: .5
+}
+
+.sb.a.fresh {
+  opacity: .9
+}
+
+.sb.a.edge {
+  background: var(--rd);
+  opacity: 1;
+  animation: dp .7s infinite
+}
+
+.tstats {
+  display: flex;
+  gap: 10px;
+  align-items: center
+}
+
+.tstat {
+  display: flex;
+  flex-direction: column
+}
+
+.tstat-k {
+  font-family: var(--mo);
+  font-size: 7px;
+  color: var(--mu);
+  letter-spacing: .5px
+}
+
+.tstat-v {
+  font-family: var(--mo);
+  font-size: 9px
+}
+
+.cy {
+  color: var(--cy)
+}
+
+.terr {
+  font-family: var(--mo);
+  font-size: 9px;
+  color: var(--rd);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 2px;
+  display: none
+}
+
+.tbufbar {
+  height: 2px;
+  background: rgba(255, 255, 255, .08);
+  margin-top: 3px
+}
+
+.tbuffill {
+  height: 2px;
+  background: var(--gn);
+  width: 0%;
+  transition: width .5s, background .3s
+}
+
+.tph {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 6px;
+  background: var(--s1);
+  z-index: 3
+}
+
+.tph svg {
+  opacity: .3
+}
+
+.tph span {
+  font-family: var(--mo);
+  font-size: 9px;
+  color: var(--dim);
+  letter-spacing: 1px
+}
+
+#eventLog {
+  width: 270px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--br)
+}
+
+#eventLog.hidden {
+  display: none
+}
+
+.loghdr {
+  padding: 5px 10px;
+  background: var(--s1);
+  border-bottom: 1px solid var(--br);
+  font-family: var(--mo);
+  font-size: 9px;
+  letter-spacing: 2px;
+  color: var(--mu);
+  display: flex;
+  align-items: center;
+  flex-shrink: 0
+}
+
+.loghdr tag {
+  background: var(--s3);
+  border-radius: 2px;
+  padding: 1px 5px;
+  font-size: 8px;
+  color: var(--cy);
+  margin-left: auto
+}
+
+.logscroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: 3px
+}
+
+::-webkit-scrollbar {
+  width: 3px
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--br2)
+}
+
+.ev {
+  display: grid;
+  grid-template-columns: 46px 1fr;
+  gap: 4px;
+  padding: 2px 5px;
+  border-radius: 2px
+}
+
+.ev:hover {
+  background: var(--s3)
+}
+
+.ev .et {
+  font-family: var(--mo);
+  font-size: 9px;
+  color: var(--mu)
+}
+
+.ev .em {
+  font-family: var(--mo);
+  font-size: 9px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap
+}
+
+.ev.err .em {
+  color: var(--rd)
+}
+
+.ev.warn .em {
+  color: var(--am)
+}
+
+.ev.ok .em {
+  color: var(--gn)
+}
+
+.ev.info .em {
+  color: var(--bl)
+}
+
+#focusOv {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, .93);
+  z-index: 100;
+  flex-direction: column
+}
+
+#focusOv.open {
+  display: flex
+}
+
+#focusOv video {
+  flex: 1;
+  width: 100%;
+  object-fit: contain
+}
+
+#focusCap {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 60px;
+  z-index: 110;
+  pointer-events: none;
+  text-align: center;
+  font-family: sans-serif;
+  font-size: 22px;
+  line-height: 1.4;
+  color: #fff;
+  text-shadow: 0 0 4px #000, 1px 1px 3px #000;
+  padding: 0 16px
+}
+
+#focusCap .cc-line {
+  display: inline-block;
+  background: rgba(0, 0, 0, .65);
+  padding: 4px 12px;
+  border-radius: 4px;
+  white-space: pre-wrap;
+  max-width: 92%
+}
+
+focus-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 14px;
+  background: var(--s1);
+  border-top: 1px solid var(--br);
+  flex-shrink: 0
+}
+
+focus-bar span {
+  font-family: var(--mo);
+  font-size: 11px;
+  color: var(--tx)
+}
+
+#btnCloseFocus {
+  font-family: var(--sa);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 5px 14px;
+  background: var(--rd);
+  color: #fff;
+  border: none;
+  border-radius: 3px;
+  cursor: pointer;
+  margin-left: auto
+}
+</style>
+</head>
+<body>
+
+<div id="setup">
+  <div class="setup-card">
+    <div class="setup-title">CMT<em>·</em>MONITOR WALL <span style="color:var(--mu);letter-spacing:1px">· shaka v5</span></div>
+
+    <!-- Linked workbook -->
+    <div class="row">
+      <label>SOURCE FILE</label>
+      <input type="file" id="xlsxFile" accept=".xlsx,.xlsm,.xls" style="display:none" onchange="onFilePicked(event)">
+      <button class="btn" onclick="document.getElementById('xlsxFile').click()"
+        style="background:var(--s3);color:var(--gn);border:1px solid var(--gn);padding:6px 14px">LINK .XLSX</button>
+      <select id="sheetSel" onchange="onSheetChange()" style="display:none"></select>
+      <span id="fileStatus" class="muted">no file linked</span>
+      <button class="gb" id="btnClearLink" onclick="clearLink()" style="display:none">UNLINK</button>
+    </div>
+    <div id="dropZone" class="drop">Drop your <strong>GAM_URLs_for_monitoring.xlsx</strong> here, or click LINK .XLSX</div>
+
+    <!-- Feed column -->
+    <div class="row">
+      <label>FEED COLUMN</label>
+      <div class="grid-btns">
+        <div class="gb sel" data-src="C" onclick="selSource(this)">COLUMN C · pubads</div>
+        <div class="gb" data-src="D" onclick="selSource(this)">COLUMN D · dai</div>
+      </div>
+    </div>
+
+    <!-- Options -->
+    <div class="row">
+      <label>OPTIONS</label>
+      <label class="chk" title="Force each player to the lowest-bandwidth rendition in the manifest">
+        <input type="checkbox" id="optLowBitrate" onchange="saveState()"> Low bitrate only
+      </label>
+    </div>
+
+    <!-- Grid -->
+    <div class="row">
+      <label>GRID</label>
+      <div class="grid-btns">
+        <div class="gb sel" data-cols="0" onclick="selGrid(this)">AUTO</div>
+        <div class="gb" data-cols="1" onclick="selGrid(this)">1x1</div>
+        <div class="gb" data-cols="2" onclick="selGrid(this)">2x2</div>
+        <div class="gb" data-cols="3" onclick="selGrid(this)">3x3</div>
+        <div class="gb" data-cols="4" onclick="selGrid(this)">4x4</div>
+        <div class="gb" data-cols="5" onclick="selGrid(this)">5x5</div>
+        <div class="gb" data-cols="16" onclick="selGrid(this)"
+          title="Dense wall: audio off, ABR capped at 360p">16x8</div>
+      </div>
+    </div>
+
+    <!-- Channel picker -->
+    <div class="row" style="justify-content:space-between">
+      <label>CHANNELS <span id="selCount" style="color:var(--cy)">0</span>/<span id="totCount">0</span></label>
+      <input id="chFilter" placeholder="filter call letters…" oninput="renderChannels()">
+      <div class="grid-btns">
+        <div class="gb" onclick="selectAll(true)">ALL</div>
+        <div class="gb" onclick="selectAll(false)">NONE</div>
+      </div>
+    </div>
+    <div id="chList" class="ch-list"><div class="ch-empty">Link an .xlsx to load channels…</div></div>
+
+    <div class="row">
+      <button class="btn" id="btnLaunch" onclick="launchWall()" disabled>LAUNCH WALL</button>
+    </div>
+    <div class="hint">
+      Channels are read directly from the linked workbook (columns A=name, C=pubads URL, D=dai URL).<br>
+      Tile names use the call letters from column A with the "CMT" prefix hidden.<br>
+      Streams load directly from Google DAI and start muted — click any tile to focus and unmute.
+    </div>
+  </div>
+</div>
+
+<div id="wall">
+  <wall-hdr>
+    <span class="wlogo">CMT<em>·</em>WALL<small>SHAKA v5</small></span>
+    <span id="wallInfo" style="color:var(--mu)">-</span>
+    <button id="btnToggleLog" onclick="toggleLog()">EVENT LOG</button>
+    <button id="btnBack" onclick="teardown()">BACK</button>
+  </wall-hdr>
+  <wall-body>
+    <div id="grid"></div>
+    <div id="eventLog">
+      <div class="loghdr">EVENTS <tag id="evCount">0</tag></div>
+      <div class="logscroll" id="logScroll"></div>
+    </div>
+  </wall-body>
+</div>
+
+<div id="focusOv">
+  <video id="focusVid" controls></video>
+  <div id="focusCap"></div>
+  <focus-bar>
+    <span id="focusLabel"></span>
+    <span id="focusBuf" style="color:var(--cy)"></span>
+    <span id="focusCC" style="color:var(--am)"></span>
+    <span id="focusErr" style="color:var(--rd)"></span>
+    <button id="btnCloseFocus" onclick="closeFocus()">CLOSE</button>
+  </focus-bar>
+</div>
+
+<script>
+'use strict';
+/* ===============================================================
+   CMT·MONITOR WALL — Shaka Player edition (5.x)
+   ---------------------------------------------------------------
+   Channels are pulled live from a linked .xlsx workbook (SheetJS)
+   rather than a pre-generated array. Columns:
+     A = name (e.g. "CMT - WABM")   -> tile label "WABM" (CMT hidden)
+     B = asset key
+     C = pubads SSAI master.m3u8 URL
+     D = dai.google.com master.m3u8 URL
+   The FEED COLUMN toggle picks whether tiles play column C or D.
+   =============================================================== */
+
+var WallApp = (function() {
+  var STORE_KEY = 'cmtMonitorWall.v1';
+
+  /* ============================== State Block ============================== */
+  var State = {
+    MAX_SEGS: 20,
+    gridCols: 0,
+    players: [],
+    evCount: 0,
+    focusIdx: -1,
+    dense: false,
+    tileCount: 0,
+    // CMT-specific runtime state
+    source: 'C',            // 'C' (pubads) or 'D' (dai)
+    lowBitrateOnly: false,
+    selected: new Set(),    // selected channel indices
+  };
+
+  /* =============================== Dom Block ============================== */
+  var Dom = {
+    byId: function(id) {
+      return document.getElementById(id);
+    },
+    bySelectorAll: function(selector) {
+      return document.querySelectorAll(selector);
+    },
+  };
+
+  /* =============================== Data Block ============================= */
+  /* Channels parsed from the linked workbook. Each: {n, raw, c, d}
+       n   = display call letters (CMT prefix stripped)
+       raw = original column A value
+       c   = column C URL (pubads)
+       d   = column D URL (dai)  */
+  var Data = {
+    channels: [],
+    fileName: null,
+    sheetName: null,
+
+    // Strip a leading "CMT" + separator from a column-A name.
+    callLetters: function(name) {
+      var s = (name || '').toString().trim();
+      var stripped = s.replace(/^CMT\s*[-_:]?\s*/i, '').trim();
+      return stripped || s;
+    },
+
+    // URL for a channel given the active feed column, with fallback.
+    urlFor: function(ch, src) {
+      var primary = src === 'D' ? ch.d : ch.c;
+      var fallback = src === 'D' ? ch.c : ch.d;
+      return (primary && primary.trim()) || (fallback && fallback.trim()) || '';
+    },
+  };
+
+  /* ============================= Workbook Block =========================== */
+  var Workbook = {
+    wb: null,
+
+    handleFile: function(file) {
+      if (typeof XLSX === 'undefined') {
+        Workbook._status('SheetJS failed to load from CDN — check your internet', 'rd');
+        return;
+      }
+      if (!file) return;
+      Workbook._status('reading ' + file.name + '…', 'am');
+      var reader = new FileReader();
+      reader.onload = function(e) {
+        try {
+          var wb = XLSX.read(new Uint8Array(e.target.result), { type: 'array' });
+          Workbook.wb = wb;
+          Data.fileName = file.name;
+          Workbook.populateSheetSelector(wb);
+          var sheet = Workbook.pickDefaultSheet(wb);
+          Workbook.loadSheet(sheet, /*freshSelectAll*/ true);
+        } catch (err) {
+          Workbook._status('parse error: ' + (err && err.message || err), 'rd');
+        }
+      };
+      reader.onerror = function() {
+        Workbook._status('could not read file', 'rd');
+      };
+      reader.readAsArrayBuffer(file);
+    },
+
+    populateSheetSelector: function(wb) {
+      var sel = Dom.byId('sheetSel');
+      sel.innerHTML = '';
+      wb.SheetNames.forEach(function(nm) {
+        var o = document.createElement('option');
+        o.value = nm;
+        o.textContent = nm;
+        sel.appendChild(o);
+      });
+      sel.style.display = wb.SheetNames.length > 1 ? '' : 'none';
+    },
+
+    // Pick the sheet with the most .m3u8 rows; tiebreak prefers a name
+    // containing "CMT".
+    pickDefaultSheet: function(wb) {
+      var best = null, bestScore = -1;
+      wb.SheetNames.forEach(function(nm) {
+        var rows = XLSX.utils.sheet_to_json(wb.Sheets[nm], { header: 1, raw: false, defval: '' });
+        var cnt = 0;
+        rows.forEach(function(r) {
+          if (/\.m3u8/i.test((r[2] || '') + '') || /\.m3u8/i.test((r[3] || '') + '')) cnt++;
+        });
+        var score = cnt + (/cmt/i.test(nm) ? 0.5 : 0);
+        if (score > bestScore) { bestScore = score; best = nm; }
+      });
+      return best || wb.SheetNames[0];
+    },
+
+    loadSheet: function(name, freshSelectAll) {
+      if (!Workbook.wb) return;
+      var ws = Workbook.wb.Sheets[name];
+      if (!ws) return;
+      Data.sheetName = name;
+      Dom.byId('sheetSel').value = name;
+
+      var rows = XLSX.utils.sheet_to_json(ws, { header: 1, raw: false, defval: '' });
+      var chans = [];
+      rows.forEach(function(r) {
+        var a = (r[0] || '').toString().trim();
+        var c = (r[2] || '').toString().trim();
+        var d = (r[3] || '').toString().trim();
+        var hasStream = /\.m3u8/i.test(c) || /\.m3u8/i.test(d);
+        if (!hasStream) return; // skips header + blank + non-stream rows
+        chans.push({ n: Data.callLetters(a), raw: a, c: c, d: d });
+      });
+      Data.channels = chans;
+
+      State.selected = new Set();
+      if (freshSelectAll) {
+        chans.forEach(function(_, i) { State.selected.add(i); });
+      }
+
+      ChannelPicker.render();
+      Workbook._status(
+        'linked: ' + Data.fileName + '  ·  ' + name + '  ·  ' + chans.length + ' channels',
+        chans.length ? 'gn' : 'rd');
+      Dom.byId('btnClearLink').style.display = '';
+      Store.save();
+    },
+
+    _status: function(msg, color) {
+      var el = Dom.byId('fileStatus');
+      el.textContent = msg;
+      el.style.color = color ? 'var(--' + color + ')' : 'var(--mu)';
+    },
+  };
+
+  /* =============================== Store Block ============================ */
+  /* Persist the parsed channel list so the workbook stays "linked" across
+     reloads without re-picking the file. */
+  var Store = {
+    save: function() {
+      try {
+        localStorage.setItem(STORE_KEY, JSON.stringify({
+          fileName: Data.fileName,
+          sheetName: Data.sheetName,
+          source: State.source,
+          lowBitrateOnly: !!Dom.byId('optLowBitrate').checked,
+          selected: Array.from(State.selected),
+          channels: Data.channels,
+        }));
+      } catch (e) {}
+    },
+
+    restore: function() {
+      var raw;
+      try { raw = localStorage.getItem(STORE_KEY); } catch (e) { return; }
+      if (!raw) return;
+      var s;
+      try { s = JSON.parse(raw); } catch (e) { return; }
+      if (!s || !s.channels || !s.channels.length) return;
+
+      Data.channels = s.channels;
+      Data.fileName = s.fileName || null;
+      Data.sheetName = s.sheetName || null;
+      State.source = s.source === 'D' ? 'D' : 'C';
+      State.selected = new Set(Array.isArray(s.selected) ? s.selected : s.channels.map(function(_, i) { return i; }));
+
+      Dom.byId('optLowBitrate').checked = !!s.lowBitrateOnly;
+      ChannelPicker.syncSourceButtons();
+      ChannelPicker.render();
+      Workbook._status(
+        'linked (cached): ' + (Data.fileName || '?') + '  ·  ' + (Data.sheetName || '?') +
+        '  ·  ' + Data.channels.length + ' channels — re-link to refresh',
+        'gn');
+      Dom.byId('btnClearLink').style.display = '';
+    },
+
+    clear: function() {
+      try { localStorage.removeItem(STORE_KEY); } catch (e) {}
+      Workbook.wb = null;
+      Data.channels = [];
+      Data.fileName = null;
+      Data.sheetName = null;
+      State.selected = new Set();
+      Dom.byId('sheetSel').style.display = 'none';
+      Dom.byId('sheetSel').innerHTML = '';
+      Dom.byId('btnClearLink').style.display = 'none';
+      ChannelPicker.render();
+      Workbook._status('no file linked', null);
+    },
+  };
+
+  /* =========================== ChannelPicker Block ======================== */
+  var ChannelPicker = {
+    render: function() {
+      var filter = (Dom.byId('chFilter').value || '').toLowerCase();
+      var list = Dom.byId('chList');
+      list.innerHTML = '';
+
+      if (!Data.channels.length) {
+        list.innerHTML = '<div class="ch-empty">Link an .xlsx to load channels…</div>';
+        Dom.byId('totCount').textContent = '0';
+        ChannelPicker.updateCount();
+        return;
+      }
+
+      var shown = 0;
+      Data.channels.forEach(function(c, idx) {
+        if (filter && c.n.toLowerCase().indexOf(filter) < 0) return;
+        shown++;
+        var on = State.selected.has(idx);
+        var item = document.createElement('label');
+        item.className = 'ch-item' + (on ? ' on' : '');
+        item.title = c.raw + (Data.urlFor(c, State.source) ? '' : '  (no URL for this column)');
+        var cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.checked = on;
+        cb.setAttribute('data-idx', idx);
+        cb.addEventListener('change', function() {
+          var i = parseInt(cb.getAttribute('data-idx'), 10);
+          if (cb.checked) State.selected.add(i); else State.selected.delete(i);
+          item.classList.toggle('on', cb.checked);
+          ChannelPicker.updateCount();
+          Store.save();
+        });
+        var span = document.createElement('span');
+        span.textContent = c.n;
+        item.appendChild(cb);
+        item.appendChild(span);
+        list.appendChild(item);
+      });
+
+      if (!shown) {
+        list.innerHTML = '<div class="ch-empty">No channels match "' + filter + '"</div>';
+      }
+      Dom.byId('totCount').textContent = Data.channels.length;
+      ChannelPicker.updateCount();
+    },
+
+    updateCount: function() {
+      Dom.byId('selCount').textContent = State.selected.size;
+      var launch = Dom.byId('btnLaunch');
+      if (launch) launch.disabled = State.selected.size === 0;
+    },
+
+    selectAll: function(on) {
+      var filter = (Dom.byId('chFilter').value || '').toLowerCase();
+      Data.channels.forEach(function(c, idx) {
+        var visible = !filter || c.n.toLowerCase().indexOf(filter) >= 0;
+        if (!visible) return;
+        if (on) State.selected.add(idx); else State.selected.delete(idx);
+      });
+      ChannelPicker.render();
+      Store.save();
+    },
+
+    setSource: function(el) {
+      Dom.bySelectorAll('[data-src]').forEach(function(b) { b.classList.remove('sel'); });
+      el.classList.add('sel');
+      State.source = el.getAttribute('data-src');
+      ChannelPicker.render(); // refresh "no URL" hints
+      Store.save();
+    },
+
+    syncSourceButtons: function() {
+      Dom.bySelectorAll('[data-src]').forEach(function(b) {
+        b.classList.toggle('sel', b.getAttribute('data-src') === State.source);
+      });
+    },
+
+    // Build {url,label} list for the current selection + feed column.
+    collect: function() {
+      var out = [];
+      Data.channels.forEach(function(c, idx) {
+        if (!State.selected.has(idx)) return;
+        var url = Data.urlFor(c, State.source);
+        if (!url) return; // no URL in either column — skip
+        out.push({ url: url, label: c.n });
+      });
+      return out;
+    },
+  };
+
+  /* ============================= Density Block ============================ */
+  var Density = {
+    THRESHOLD: 32,
+    MAX_ACTIVE: 64,          // default; overridden per-launch to the wall size (no hard cap)
+    STARTUP_CONCURRENCY: 4,  // default; overridden per-launch to scale with wall size
+    STATS_MS_DENSE: 3000,
+    STATS_MS_NORMAL: 1000,
+    LOW_MAX_PIXELS: 640 * 360,
+    LOW_MAX_BANDWIDTH: 800 * 1000,
+    DENSE_BUFFERING_GOAL: 2,
+    DENSE_BUFFER_BEHIND: 10,
+    DENSE_REBUFFERING_GOAL: 1,
+    mode: function(tileCount) {
+      return tileCount >= Density.THRESHOLD;
+    },
+    statsInterval: function() {
+      return State.dense ? Density.STATS_MS_DENSE : Density.STATS_MS_NORMAL;
+    },
+  };
+
+  /* ============================ PlayerPool Block ========================== */
+  var PlayerPool = {
+    _inFlight: 0,
+    _queue: [],
+    _activeCount: 0,
+    reset: function() {
+      PlayerPool._inFlight = 0;
+      PlayerPool._queue = [];
+      PlayerPool._activeCount = 0;
+    },
+    enqueue: function(i, url, label) {
+      PlayerPool._queue.push({ i: i, url: url, label: label });
+      PlayerPool._drain();
+    },
+    _drain: function() {
+      while (PlayerPool._inFlight < Density.STARTUP_CONCURRENCY &&
+             PlayerPool._activeCount < Density.MAX_ACTIVE &&
+             PlayerPool._queue.length) {
+        var t = PlayerPool._queue.shift();
+        PlayerPool._start(t);
+      }
+      PlayerPool._queue.forEach(function(t) {
+        TileState.setQueued(t.i);
+      });
+    },
+    _start: function(t) {
+      PlayerPool._inFlight++;
+      PlayerPool._activeCount++;
+      Player.start(t.i, t.url, t.label).catch(function(e) {
+        TileState.setError(t.i, 'init: ' + (e && e.message || e));
+      }).then(function() {
+        PlayerPool._inFlight--;
+        PlayerPool._drain();
+      });
+    },
+    release: function() {
+      if (PlayerPool._activeCount > 0) PlayerPool._activeCount--;
+      PlayerPool._drain();
+    },
+  };
+
+  /* =============================== Grid Block ============================= */
+  var Grid = {
+    select: function(elem) {
+      Dom.bySelectorAll('.gb[data-cols]').forEach(function(b) {
+        b.classList.remove('sel');
+      });
+      elem.classList.add('sel');
+      State.gridCols = parseInt(elem.getAttribute('data-cols'), 10);
+    },
+
+    autoColumns: function(n) {
+      if (n <= 1) return 1;
+      if (n <= 4) return 2;
+      if (n <= 9) return 3;
+      if (n <= 16) return 4;
+      return Math.ceil(Math.sqrt(n));
+    },
+
+    makeTile: function(i, label) {
+      var d = document.createElement('div');
+      d.className = 'tile t-stopped';
+      d.id = 'tile-' + i;
+      d.innerHTML =
+        '<div class="tph" id="ph-' + i + '">' +
+          '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2">' +
+            '<circle cx="12" cy="12" r="10"/>' +
+            '<polygon points="10,8 16,12 10,16" fill="currentColor" stroke="none" opacity=".5"/>' +
+          '</svg>' +
+          '<span>CONNECTING</span>' +
+        '</div>' +
+        '<video id="vid-' + i + '" muted playsinline autoplay></video>' +
+        '<div class="ttop">' +
+          '<div class="tdot" id="dot-' + i + '"></div>' +
+          '<div class="tname" id="name-' + i + '">' + label + '</div>' +
+          '<div class="tlow" id="low-' + i + '">LOW</div>' +
+          '<div class="tsrc" id="src-' + i + '"></div>' +
+          '<div class="tcc" id="cc-' + i + '" title="Checking CC...">CC</div>' +
+          '<div class="teb" id="eb-' + i + '">0</div>' +
+        '</div>' +
+        '<div class="tbot" id="tbot-' + i + '">' +
+          '<div class="seg-rows">' +
+            '<div class="seg-row"><span class="seg-row-lbl v">V</span><div class="seg-blocks" id="vblocks-' + i + '"></div></div>' +
+            '<div class="seg-row"><span class="seg-row-lbl a">A</span><div class="seg-blocks" id="ablocks-' + i + '"></div></div>' +
+          '</div>' +
+          '<div class="tstats">' +
+            '<div class="tstat"><div class="tstat-k">SEG</div><div class="tstat-v cy" id="st-seg-' + i + '">-</div></div>' +
+            '<div class="tstat"><div class="tstat-k">BW</div><div class="tstat-v" id="st-bw-' + i + '" style="color:var(--mu)">-</div></div>' +
+            '<div class="tstat"><div class="tstat-k">BUF</div><div class="tstat-v" id="st-buf-' + i + '" style="color:var(--mu)">-</div></div>' +
+            '<div class="tstat"><div class="tstat-k">DROP</div><div class="tstat-v" id="st-drop-' + i + '" style="color:var(--mu)">-</div></div>' +
+          '</div>' +
+        '<div class="terr" id="terr-' + i + '"></div>' +
+          '<div class="tbufbar"><div class="tbuffill" id="bf-' + i + '"></div></div>' +
+        '</div>' +
+        '<div class="tcap" id="tcap-' + i + '"></div>' +
+        '<div class="tile-hover"><span>CLICK TO FOCUS</span></div>';
+      d.addEventListener('click', function() {
+        Focus.open(i);
+      });
+      return d;
+    },
+
+    launch: function() {
+      if (typeof shaka === 'undefined') {
+        alert('Shaka Player failed to load from CDN — check your internet');
+        return;
+      }
+      if (!shaka.Player.isBrowserSupported()) {
+        alert('This browser does not support Shaka Player (needs MSE)');
+        return;
+      }
+
+      var streams = ChannelPicker.collect();
+      if (!streams.length) {
+        alert('Select at least one channel (with a URL in the chosen column)');
+        return;
+      }
+
+      State.source = State.source; // already set
+      State.lowBitrateOnly = Dom.byId('optLowBitrate').checked;
+
+      var urls = streams.map(function(s) { return s.url; });
+      var labels = streams.map(function(s) { return s.label; });
+
+      Dom.byId('setup').style.display = 'none';
+      Dom.byId('wall').classList.add('active');
+      Dom.byId('wall').classList.toggle('dense', Density.mode(urls.length));
+
+      var cols = State.gridCols === 0 ? Grid.autoColumns(urls.length) : State.gridCols;
+      var rows = Math.ceil(urls.length / cols);
+      var grid = Dom.byId('grid');
+      grid.style.gridTemplateColumns = 'repeat(' + cols + ',1fr)';
+      grid.style.gridTemplateRows = 'repeat(' + rows + ',1fr)';
+      grid.innerHTML = '';
+      State.players = [];
+
+      State.tileCount = urls.length;
+      State.dense = Density.mode(urls.length);
+      // No hard player cap: allow every selected stream to start. Scale the
+      // active ceiling to the wall size and widen startup concurrency so large
+      // walls fill in a reasonable time.
+      Density.MAX_ACTIVE = Math.max(1, urls.length);
+      Density.STARTUP_CONCURRENCY = Math.min(16, Math.max(4, Math.ceil(urls.length / 12)));
+      PlayerPool.reset();
+
+      urls.forEach(function(url, i) {
+        var label = labels[i] || ('stream ' + (i + 1));
+        grid.appendChild(Grid.makeTile(i, label));
+        State.players.push({
+          player: null,
+          video: null,
+          label: label,
+          url: url,
+          source: State.source,
+          errCount: 0,
+          bufTimer: null,
+          statsTimer: null,
+          vSegs: [],
+          aSegs: [],
+          lastVSeq: null,
+          segDur: null,
+          bandwidth: null,
+          ccTracks: 0,
+        });
+        // Feed badge (PUBADS / DAI) + low-bitrate badge.
+        var srcEl = Dom.byId('src-' + i);
+        if (srcEl) srcEl.textContent = State.source === 'D' ? 'DAI' : 'PUBADS';
+        if (State.lowBitrateOnly) {
+          var lowEl = Dom.byId('low-' + i);
+          if (lowEl) lowEl.style.display = '';
+        }
+        PlayerPool.enqueue(i, url, label);
+      });
+
+      Header.update();
+    },
+  };
+
+  /* ============================== Player Block ============================ */
+  var Player = {
+    start: async function(i, url, label) {
+      var vid = Dom.byId('vid-' + i);
+      State.players[i].video = vid;
+
+      var shakaPlayer = new shaka.Player();
+      await shakaPlayer.attach(vid);
+      State.players[i].player = shakaPlayer;
+
+      Player.configure(shakaPlayer);
+      Player.attachNetworkFilters(i, shakaPlayer);
+      Player.attachEvents(i, shakaPlayer, label);
+      await Player.loadAndPlay(i, shakaPlayer, vid, url, label);
+    },
+
+    configure: function(shakaPlayer) {
+      var dense = State.dense;
+      var low = State.lowBitrateOnly;
+
+      // ABR: low-bitrate-only forces ABR off (we hand-pick the lowest
+      // variant after load). Dense mode keeps ABR on but capped. Normal
+      // mode leaves ABR off and uses the manifest default.
+      var abrCfg;
+      if (low) {
+        abrCfg = { enabled: false };
+      } else if (dense) {
+        abrCfg = {
+          enabled: true,
+          defaultBandwidthEstimate: Density.LOW_MAX_BANDWIDTH,
+          restrictions: {
+            maxPixels: Density.LOW_MAX_PIXELS,
+            maxBandwidth: Density.LOW_MAX_BANDWIDTH,
+          },
+        };
+      } else {
+        abrCfg = { enabled: false };
+      }
+
+      shakaPlayer.configure({
+        streaming: {
+          lowLatencyMode: !dense,
+          inaccurateManifestTolerance: 0.25,
+          rebufferingGoal: dense ? Density.DENSE_REBUFFERING_GOAL : 2,
+          bufferingGoal: dense ? Density.DENSE_BUFFERING_GOAL : 6,
+          bufferBehind: dense ? Density.DENSE_BUFFER_BEHIND : 30,
+          liveSync: {
+            enabled: true,
+            targetLatency: 3,
+            targetLatencyTolerance: 1.0,
+            maxPlaybackRate: dense ? 1.0 : 1.06,
+            minPlaybackRate: dense ? 1.0 : 0.95,
+          },
+          startAtSegmentBoundary: false,
+          retryParameters: {
+            timeout: 10000,
+            maxAttempts: 3,
+            baseDelay: 300,
+            backoffFactor: 2,
+            fuzzFactor: 0.5,
+          },
+        },
+        manifest: {
+          dash: {
+            autoCorrectDrift: true,
+            ignoreSuggestedPresentationDelay: true,
+            ignoreMinBufferTime: true,
+          },
+          disableAudio: dense,
+          defaultPresentationDelay: 3,
+          retryParameters: {
+            timeout: 8000,
+            maxAttempts: 2,
+            baseDelay: 250,
+          },
+        },
+        abr: abrCfg,
+      });
+    },
+
+    attachNetworkFilters: function(i, shakaPlayer) {
+      var net = shakaPlayer.getNetworkingEngine();
+      // Record segment responses for the per-tile V/A strips.
+      net.registerResponseFilter(function(type, resp) {
+        if (type !== shaka.net.NetworkingEngine.RequestType.SEGMENT) return;
+        Segments.record(i, resp);
+      });
+    },
+
+    attachEvents: function(i, shakaPlayer, label) {
+      shakaPlayer.addEventListener('error', function(ev) {
+        var err = ev && ev.detail || ev.error || ev;
+        var cat = err && err.category != null ? err.category : '?';
+        var code = err && err.code != null ? err.code : '?';
+        var msg = err && err.message ? err.message : ('shaka error cat=' + cat + ' code=' + code);
+        TileState.setError(i, '[' + Errors.categoryLabel(cat) + ' ' + code + '] ' + msg);
+        EventLog.write(i, label, msg, 'err');
+      });
+
+      shakaPlayer.addEventListener('stalldetected', function() {
+        TileState.setState(i, 'buf');
+        EventLog.write(i, label, 'stall detected', 'warn');
+      });
+
+      shakaPlayer.addEventListener('buffering', function(e) {
+        if (e.buffering) TileState.setState(i, 'buf');
+        else TileState.setState(i, 'live');
+      });
+
+      shakaPlayer.addEventListener('trackschanged', function() {
+        var texts = shakaPlayer.getTextTracks() || [];
+        if (texts.length > 0) {
+          Captions.setBadge(i, texts.length, texts);
+          try { shakaPlayer.selectTextTrack(texts[0]); } catch (e) {}
+          try {
+            if (typeof shakaPlayer.setTextTrackVisibility === 'function') {
+              shakaPlayer.setTextTrackVisibility(true);
+            }
+          } catch (e) {}
+          Captions.attachCueListener(i);
+          EventLog.write(i, label, 'CC: ' + texts.length + ' track(s) detected', 'info');
+        } else {
+          Captions.setBadge(i, 0, null);
+        }
+      });
+
+      shakaPlayer.addEventListener('adaptation', function() {});
+    },
+
+    // Force the lowest-bandwidth variant when "low bitrate only" is on.
+    lockLowestVariant: function(i, shakaPlayer, label) {
+      try {
+        var vts = shakaPlayer.getVariantTracks();
+        if (!vts || !vts.length) return;
+        var lowest = vts.reduce(function(a, b) {
+          var ba = a.bandwidth || Infinity;
+          var bb = b.bandwidth || Infinity;
+          return bb < ba ? b : a;
+        });
+        shakaPlayer.configure('abr.enabled', false);
+        shakaPlayer.selectVariantTrack(lowest, true);
+        EventLog.write(i, label,
+          'low-bitrate lock: ' + Math.round((lowest.bandwidth || 0) / 1000) + 'k' +
+          (lowest.height ? ' ' + lowest.height + 'p' : ''), 'info');
+      } catch (e) {}
+    },
+
+    loadAndPlay: async function(i, shakaPlayer, vid, url, label) {
+      try {
+        await shakaPlayer.load(url);
+
+        if (State.lowBitrateOnly) {
+          Player.lockLowestVariant(i, shakaPlayer, label);
+        }
+
+        try {
+          var sr = shakaPlayer.seekRange();
+          if (sr && isFinite(sr.end) && sr.end > sr.start) {
+            var target = Math.max(sr.start, sr.end - 3);
+            if (typeof shakaPlayer.updateStartTime === 'function') {
+              shakaPlayer.updateStartTime(target);
+            } else if (Math.abs(vid.currentTime - target) > 0.5) {
+              vid.currentTime = target;
+            }
+          }
+        } catch (e) {}
+
+        vid.muted = true;
+        try {
+          var pp = vid.play();
+          if (pp && typeof pp.catch === 'function') {
+            pp.catch(function(err) {
+              EventLog.write(i, label, 'autoplay blocked: ' + (err && err.message || err), 'warn');
+            });
+          }
+        } catch (e) {
+          EventLog.write(i, label, 'play() threw: ' + (e && e.message || e), 'warn');
+        }
+
+        Dom.byId('ph-' + i).style.display = 'none';
+        TileState.setState(i, 'live');
+        EventLog.write(i, label, 'playing', 'ok');
+        Header.update();
+
+        setTimeout(function() {
+          if (vid.paused && !vid.ended) {
+            vid.play().catch(function() {});
+          }
+        }, 500);
+
+        State.players[i].statsTimer = setInterval(function() {
+          Metrics.poll(i);
+        }, Density.statsInterval());
+      } catch (e) {
+        TileState.setError(i, 'load: ' + (e && e.message || e));
+        EventLog.write(i, label, 'load failed: ' + (e && e.message || e), 'err');
+      }
+    },
+  };
+
+  /* ============================= Segments Block =========================== */
+  var Segments = {
+    record: function(i, resp) {
+      if (!resp || !resp.data) return;
+      var p = State.players[i];
+      if (!p) return;
+
+      var url = resp.uri || '';
+      var isV = null;
+      if (/\/video\//i.test(url) || /video/i.test(resp.headers && resp.headers['content-type'] || '')) {
+        isV = true;
+      } else if (/\/audio\//i.test(url) || /audio/i.test(resp.headers && resp.headers['content-type'] || '')) {
+        isV = false;
+      } else if (resp.data.byteLength > 40 * 1024) {
+        isV = true;
+      } else {
+        isV = false;
+      }
+
+      var seg = {
+        t: Date.now(),
+        bytes: resp.data.byteLength || 0,
+        url: url,
+      };
+
+      var arr = isV ? p.vSegs : p.aSegs;
+      arr.push(seg);
+      if (arr.length > State.MAX_SEGS) arr.shift();
+
+      Segments.updateBlocks(i, isV);
+      Metrics.updateTileStats(i);
+    },
+
+    updateBlocks: function(i, isV) {
+      var p = State.players[i];
+      if (!p) return;
+
+      var segs = isV ? p.vSegs : p.aSegs;
+      var type = isV ? 'v' : 'a';
+      var container = Dom.byId((isV ? 'vblocks' : 'ablocks') + '-' + i);
+      if (!container) return;
+
+      var now = Date.now();
+      var show = segs.slice(-18);
+      var html = '';
+      show.forEach(function(seg, idx) {
+        var isEdge = idx === show.length - 1;
+        var age = (now - seg.t) / 1000;
+        var fresh = age < 3;
+        var cls = 'sb ' + type + (isEdge ? ' edge' : (fresh ? ' fresh' : ''));
+        var title = new Date(seg.t).toLocaleTimeString() +
+          (seg.bytes ? ' ' + (seg.bytes / 1024).toFixed(1) + 'KB' : '');
+        html += '<div class="' + cls + '" title="' + title + '"></div>';
+      });
+      container.innerHTML = html;
+    },
+  };
+
+  /* ============================== Metrics Block =========================== */
+  var Metrics = {
+    poll: function(i) {
+      var p = State.players[i];
+      if (!p || !p.player) return;
+
+      try {
+        var stats = p.player.getStats();
+        var buf = 0;
+        try {
+          var info = p.player.getBufferedInfo();
+          var now = p.video.currentTime;
+          (info && info.video || []).forEach(function(r) {
+            if (r.start <= now && now <= r.end) buf = Math.max(buf, r.end - now);
+          });
+        } catch (e) {}
+
+        var bf = Dom.byId('bf-' + i);
+        var bv = Dom.byId('st-buf-' + i);
+        if (bf) {
+          bf.style.width = Math.min(100, buf / 10 * 100) + '%';
+          bf.style.background = buf < 1 ? 'var(--rd)' : buf < 2 ? 'var(--am)' : 'var(--gn)';
+        }
+        if (bv) {
+          bv.textContent = buf.toFixed(1) + 's';
+          bv.style.color = buf < 1 ? 'var(--rd)' : buf < 2 ? 'var(--am)' : 'var(--gn)';
+        }
+
+        var bw = stats && stats.estimatedBandwidth;
+        var bwEl = Dom.byId('st-bw-' + i);
+        if (bwEl) {
+          bwEl.textContent = bw ? (bw / 1000).toFixed(0) + 'k' : '-';
+          bwEl.style.color = bw ? 'var(--cy)' : 'var(--mu)';
+        }
+
+        var dropEl = Dom.byId('st-drop-' + i);
+        if (dropEl) {
+          var dr = stats && (stats.droppedFrames != null ? stats.droppedFrames : 0);
+          dropEl.textContent = dr;
+          dropEl.style.color = dr > 10 ? 'var(--rd)' : dr > 0 ? 'var(--am)' : 'var(--mu)';
+        }
+
+        if (stats && stats.stallsDetected && stats.stallsDetected !== p._lastStalls) {
+          p._lastStalls = stats.stallsDetected;
+          EventLog.write(i, p.label, 'stalls=' + stats.stallsDetected, 'warn');
+        }
+
+        if (State.focusIdx === i) {
+          Dom.byId('focusBuf').textContent = 'buf ' + buf.toFixed(1) + 's';
+        }
+      } catch (e) {}
+    },
+
+    updateTileStats: function(i) {
+      var p = State.players[i];
+      if (!p) return;
+      var segEl = Dom.byId('st-seg-' + i);
+      if (segEl) {
+        segEl.textContent = p.segDur != null ? p.segDur.toFixed(2) + 's' : (p.vSegs.length ? '…' : '-');
+      }
+    },
+  };
+
+  /* ============================= Captions Block ========================== */
+  var Captions = {
+    setBadge: function(i, count) {
+      var badge = Dom.byId('cc-' + i);
+      if (!badge) return;
+      State.players[i].ccTracks = count;
+      if (count === 0) {
+        badge.className = 'tcc';
+        badge.textContent = 'CC';
+        badge.title = 'No CC tracks found';
+      } else {
+        badge.className = 'tcc found';
+        badge.textContent = 'CC ' + count;
+        badge.title = 'CC detected: ' + count + ' track(s)';
+        if (State.focusIdx === i) Dom.byId('focusCC').textContent = badge.title;
+      }
+    },
+
+    attachCueListener: function(i) {
+      var p = State.players[i];
+      if (!p || !p.video) return;
+      var vid = p.video;
+      try {
+        for (var k = 0; k < vid.textTracks.length; k++) {
+          var t = vid.textTracks[k];
+          if (t._wallCueBound) continue;
+          if (t.mode === 'showing') t.mode = 'hidden';
+          else if (t.mode === 'disabled') t.mode = 'hidden';
+          t._wallCueBound = true;
+          (function(track, idx) {
+            track.addEventListener('cuechange', function() {
+              Captions.renderActive(idx);
+            });
+          })(t, i);
+        }
+      } catch (e) {}
+      var badge = Dom.byId('cc-' + i);
+      if (badge && p.ccTracks > 0) badge.classList.add('active');
+      Captions.renderActive(i);
+    },
+
+    renderActive: function(i) {
+      var p = State.players[i];
+      if (!p || !p.video) return;
+      var vid = p.video;
+      var text = '';
+      try {
+        for (var k = 0; k < vid.textTracks.length; k++) {
+          var t = vid.textTracks[k];
+          if (t.mode === 'disabled' || !t.activeCues) continue;
+          for (var c = 0; c < t.activeCues.length; c++) {
+            text += (t.activeCues[c].text || '') + '\n';
+          }
+        }
+      } catch (e) {}
+      text = text.trim();
+      var tileTarget = Dom.byId('tcap-' + i);
+      var focusTarget = Dom.byId('focusCap');
+      var useFocus = State.focusIdx === i;
+      if (useFocus) {
+        if (tileTarget) tileTarget.innerHTML = '';
+        Captions._paint(focusTarget, text);
+      } else {
+        if (focusTarget && State.focusIdx < 0) focusTarget.innerHTML = '';
+        Captions._paint(tileTarget, text);
+      }
+    },
+
+    _paint: function(el, text) {
+      if (!el) return;
+      if (!text) {
+        if (el.innerHTML !== '') el.innerHTML = '';
+        return;
+      }
+      var lines = text.split(/\r?\n/).filter(Boolean);
+      el.innerHTML = lines.map(function(l) {
+        return '<span class="cc-line">' + Captions._esc(l) + '</span>';
+      }).join('<br>');
+    },
+
+    _esc: function(s) {
+      return String(s)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    },
+
+    clearTile: function(i) {
+      var el = Dom.byId('tcap-' + i);
+      if (el) el.innerHTML = '';
+    },
+
+    clearFocus: function() {
+      var el = Dom.byId('focusCap');
+      if (el) el.innerHTML = '';
+    },
+  };
+
+  /* ============================== Errors Block =========================== */
+  var Errors = {
+    categoryLabel: function(cat) {
+      switch (cat) {
+        case 1: return 'NET';
+        case 2: return 'TEXT';
+        case 3: return 'MEDIA';
+        case 4: return 'MANIFEST';
+        case 5: return 'STREAM';
+        case 6: return 'DRM';
+        case 7: return 'PLAYER';
+        case 8: return 'CAST';
+        case 9: return 'STORAGE';
+        default: return 'ERR';
+      }
+    },
+  };
+
+  /* ============================ TileState Block ========================== */
+  var TileState = {
+    setState: function(i, state) {
+      var tile = Dom.byId('tile-' + i);
+      var dot = Dom.byId('dot-' + i);
+      if (tile) tile.className = 'tile t-' + state;
+      if (dot) dot.className = 'tdot ' + state;
+    },
+
+    setQueued: function(i) {
+      var tile = Dom.byId('tile-' + i);
+      var dot = Dom.byId('dot-' + i);
+      var ph = Dom.byId('ph-' + i);
+      if (tile) tile.className = 'tile t-stopped';
+      if (dot) dot.className = 'tdot stopped';
+      if (ph) {
+        ph.style.display = 'flex';
+        var span = ph.querySelector('span');
+        if (span) span.textContent = 'QUEUED';
+      }
+    },
+
+    setError: function(i, msg) {
+      if (!State.players[i]) return;
+      State.players[i].errCount++;
+      TileState.setState(i, 'err');
+      var terr = Dom.byId('terr-' + i);
+      if (terr) {
+        terr.style.display = 'block';
+        terr.textContent = msg;
+        setTimeout(function() {
+          terr.style.display = 'none';
+        }, 8000);
+      }
+      TileState.updateErrorBadge(i);
+      Header.update();
+    },
+
+    updateErrorBadge: function(i) {
+      if (!State.players[i]) return;
+      var eb = Dom.byId('eb-' + i);
+      if (eb) {
+        eb.style.display = 'block';
+        eb.textContent = State.players[i].errCount;
+      }
+    },
+  };
+
+  /* ============================== Header Block =========================== */
+  var Header = {
+    update: function() {
+      var active = State.players.filter(function(p) {
+        return p && p.player;
+      }).length;
+      var errs = State.players.reduce(function(s, p) {
+        return s + (p ? p.errCount : 0);
+      }, 0);
+      var feed = State.source === 'D' ? 'DAI (col D)' : 'PUBADS (col C)';
+      var info = Dom.byId('wallInfo');
+      info.textContent = active + ' streams  |  ' + feed +
+        (State.lowBitrateOnly ? '  |  LOW-BR' : '') + '  |  ' + errs + ' errors';
+      info.style.color = errs > 0 ? 'var(--rd)' : 'var(--mu)';
+    },
+  };
+
+  /* ============================ EventLog Block =========================== */
+  var EventLog = {
+    write: function(i, label, msg, type) {
+      State.evCount++;
+      Dom.byId('evCount').textContent = State.evCount;
+      var t = new Date().toLocaleTimeString('en', { hour12: false });
+      var div = document.createElement('div');
+      div.className = 'ev ' + type;
+      div.title = '[' + label + '] ' + msg;
+      div.innerHTML =
+        '<span class="et">' + t + '</span>' +
+        '<span class="em">[' + label + '] ' + msg.substring(0, 60) + '</span>';
+      var scroll = Dom.byId('logScroll');
+      scroll.insertBefore(div, scroll.firstChild);
+      if (scroll.children.length > 500) scroll.removeChild(scroll.lastChild);
+    },
+
+    toggle: function() {
+      Dom.byId('eventLog').classList.toggle('hidden');
+      Dom.byId('btnToggleLog').style.color =
+        Dom.byId('eventLog').classList.contains('hidden') ? 'var(--mu)' : 'var(--cy)';
+    },
+  };
+
+  /* ============================== Focus Block ============================ */
+  var Focus = {
+    open: function(i) {
+      if (!State.players[i] || !State.players[i].player) return;
+      if (State.focusIdx === i) return;
+      if (State.focusIdx >= 0) Focus.close();
+
+      State.focusIdx = i;
+      var tv = Dom.byId('vid-' + i);
+      if (!tv) return;
+      var fv = Dom.byId('focusVid');
+      var ov = Dom.byId('focusOv');
+
+      tv._focusReturn = {
+        parent: tv.parentNode,
+        nextSib: tv.nextSibling,
+        wasMuted: tv.muted,
+      };
+
+      fv.style.display = 'none';
+      try { fv.pause(); } catch (e) {}
+      try { fv.srcObject = null; } catch (e) {}
+
+      ov.insertBefore(tv, ov.firstChild);
+      tv.controls = true;
+      tv.muted = false;
+      try {
+        var pp = tv.play();
+        if (pp && pp.catch) pp.catch(function() {});
+      } catch (e) {}
+
+      Dom.byId('focusLabel').textContent = State.players[i].label +
+        '  [' + (State.players[i].source === 'D' ? 'DAI' : 'PUBADS') + ']';
+      Dom.byId('focusErr').textContent = State.players[i].errCount > 0
+        ? State.players[i].errCount + ' errors'
+        : '';
+      Dom.byId('focusCC').textContent = State.players[i].ccTracks > 0
+        ? 'CC ' + State.players[i].ccTracks + ' tracks'
+        : '';
+      ov.classList.add('open');
+      Captions.clearTile(i);
+      Captions.clearFocus();
+      Captions.renderActive(i);
+    },
+
+    close: function() {
+      if (State.focusIdx < 0) return;
+      var idx = State.focusIdx;
+      State.focusIdx = -1;
+
+      var ov = Dom.byId('focusOv');
+      ov.classList.remove('open');
+      var tv = Dom.byId('vid-' + idx);
+      if (tv && tv._focusReturn) {
+        var r = tv._focusReturn;
+        tv._focusReturn = null;
+        tv.controls = false;
+        tv.muted = r.wasMuted !== undefined ? r.wasMuted : true;
+        if (r.nextSib && r.nextSib.parentNode === r.parent) {
+          r.parent.insertBefore(tv, r.nextSib);
+        } else if (r.parent) {
+          r.parent.appendChild(tv);
+        }
+      }
+
+      var fv = Dom.byId('focusVid');
+      if (fv) fv.style.display = '';
+      Captions.clearFocus();
+      Captions.renderActive(idx);
+    },
+  };
+
+  /* ============================ Lifecycle Block ========================== */
+  var Lifecycle = {
+    teardown: async function() {
+      Focus.close();
+      PlayerPool.reset();
+      for (var i = 0; i < State.players.length; i++) {
+        var p = State.players[i];
+        if (!p) continue;
+        if (p.statsTimer) clearInterval(p.statsTimer);
+        if (p.bufTimer) clearInterval(p.bufTimer);
+        try {
+          if (p.player) await p.player.destroy();
+        } catch (e) {}
+      }
+      State.dense = false;
+      State.tileCount = 0;
+      State.players = [];
+      State.evCount = 0;
+      Dom.byId('grid').innerHTML = '';
+      Dom.byId('logScroll').innerHTML = '';
+      Dom.byId('evCount').textContent = '0';
+      Captions.clearFocus();
+      Dom.byId('wall').classList.remove('active');
+      Dom.byId('wall').classList.remove('dense');
+      Dom.byId('setup').style.display = 'flex';
+    },
+  };
+
+  /* =============================== Init Block ============================ */
+  var Init = {
+    installShaka: function() {
+      if (typeof shaka === 'undefined') return;
+      if (shaka.polyfill && shaka.polyfill.installAll) shaka.polyfill.installAll();
+    },
+
+    bindEscape: function() {
+      document.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape') Focus.close();
+      });
+    },
+
+    bindDrop: function() {
+      var dz = Dom.byId('dropZone');
+      if (!dz) return;
+      ['dragenter', 'dragover'].forEach(function(ev) {
+        dz.addEventListener(ev, function(e) {
+          e.preventDefault();
+          e.stopPropagation();
+          dz.classList.add('over');
+        });
+      });
+      ['dragleave', 'drop'].forEach(function(ev) {
+        dz.addEventListener(ev, function(e) {
+          e.preventDefault();
+          e.stopPropagation();
+          dz.classList.remove('over');
+        });
+      });
+      dz.addEventListener('drop', function(e) {
+        var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+        if (f) Workbook.handleFile(f);
+      });
+    },
+  };
+
+  /* ============================= Public Block ============================ */
+  var Public = {
+    onFilePicked: function(e) {
+      var f = e && e.target && e.target.files && e.target.files[0];
+      if (f) Workbook.handleFile(f);
+    },
+    onSheetChange: function() {
+      Workbook.loadSheet(Dom.byId('sheetSel').value, true);
+    },
+    clearLink: Store.clear,
+    selSource: ChannelPicker.setSource,
+    selGrid: Grid.select,
+    selectAll: ChannelPicker.selectAll,
+    renderChannels: ChannelPicker.render,
+    saveState: Store.save,
+    launchWall: Grid.launch,
+    toggleLog: EventLog.toggle,
+    openFocus: Focus.open,
+    closeFocus: Focus.close,
+    teardown: Lifecycle.teardown,
+  };
+
+  Init.installShaka();
+  Init.bindEscape();
+  Init.bindDrop();
+  Store.restore();
+  ChannelPicker.render();
+
+  return {
+    State: State,
+    Dom: Dom,
+    Data: Data,
+    Workbook: Workbook,
+    Store: Store,
+    ChannelPicker: ChannelPicker,
+    Grid: Grid,
+    Player: Player,
+    Segments: Segments,
+    Metrics: Metrics,
+    Captions: Captions,
+    Errors: Errors,
+    TileState: TileState,
+    Header: Header,
+    EventLog: EventLog,
+    Focus: Focus,
+    Lifecycle: Lifecycle,
+    Public: Public,
+  };
+})();
+
+window.WallApp = WallApp;
+
+function onFilePicked(e) { return WallApp.Public.onFilePicked.apply(null, arguments); }
+function onSheetChange() { return WallApp.Public.onSheetChange.apply(null, arguments); }
+function clearLink() { return WallApp.Public.clearLink.apply(null, arguments); }
+function selSource(elem) { return WallApp.Public.selSource.apply(null, arguments); }
+function selGrid(elem) { return WallApp.Public.selGrid.apply(null, arguments); }
+function selectAll(on) { return WallApp.Public.selectAll.apply(null, arguments); }
+function renderChannels() { return WallApp.Public.renderChannels.apply(null, arguments); }
+function saveState() { return WallApp.Public.saveState.apply(null, arguments); }
+function launchWall() { return WallApp.Public.launchWall.apply(null, arguments); }
+function toggleLog() { return WallApp.Public.toggleLog.apply(null, arguments); }
+function openFocus(i) { return WallApp.Public.openFocus.apply(null, arguments); }
+function closeFocus() { return WallApp.Public.closeFocus.apply(null, arguments); }
+async function teardown() { return WallApp.Public.teardown.apply(null, arguments); }
+</script>
+</body>
+</html>

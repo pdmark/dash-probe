@@ -1,0 +1,2329 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>DASH Compliance Checker</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@400;500&family=Inter:wght@400;500;600&display=swap');
+
+:root {
+  --bg: #07090d;
+  --s1: #0c1018;
+  --s2: #111822;
+  --s3: #171f2e;
+  --br: #1c2b3e;
+  --br2: #243550;
+  --tx: #b0cce6;
+  --mu: #3f5f7f;
+  --dim: #273d55;
+  --cy: #00c4e8;
+  --gn: #00e080;
+  --am: #ffa820;
+  --rd: #ff3248;
+  --bl: #4a8fff;
+  --mo: 'Roboto Mono', monospace;
+  --sa: 'Inter', sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0
+}
+
+html,
+body {
+  min-height: 100%;
+  background: var(--bg);
+  color: var(--tx);
+  font-family: var(--sa);
+  font-size: 13px
+}
+
+hdr {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  background: var(--s1);
+  border-bottom: 1px solid var(--br2);
+  flex-wrap: wrap
+}
+
+.logo {
+  font-family: var(--mo);
+  font-size: 14px;
+  letter-spacing: 3px;
+  color: var(--cy)
+}
+
+.logo em {
+  color: var(--gn);
+  font-style: normal
+}
+
+#proxyUrl {
+  flex: 1;
+  min-width: 200px;
+  background: #050709;
+  border: 1px solid var(--br2);
+  border-radius: 3px;
+  color: var(--cy);
+  font-family: var(--mo);
+  font-size: 10px;
+  padding: 5px 9px;
+  outline: none
+}
+
+#proxyUrl:focus {
+  border-color: var(--cy)
+}
+
+.btn {
+  font-family: var(--sa);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 6px 16px;
+  border: none;
+  border-radius: 3px;
+  cursor: pointer;
+  letter-spacing: .3px
+}
+
+.btn:hover {
+  opacity: .85
+}
+
+#btnRun {
+  background: var(--cy);
+  color: #000
+}
+
+#btnRun:disabled {
+  opacity: .4;
+  cursor: default
+}
+
+prog-bar {
+  display: block;
+  height: 3px;
+  background: var(--s3);
+  flex-basis: 100%;
+  order: 99
+}
+
+prog-fill {
+  display: block;
+  height: 3px;
+  background: var(--cy);
+  width: 0%;
+  transition: width .3s
+}
+
+main {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 20px 16px
+}
+
+/* SUMMARY CARDS */
+.summary {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+  margin-bottom: 20px
+}
+
+.scard {
+  background: var(--s1);
+  border: 1px solid var(--br);
+  border-radius: 6px;
+  padding: 12px 14px
+}
+
+.scard-n {
+  font-family: var(--mo);
+  font-size: 28px;
+  font-weight: 500;
+  line-height: 1
+}
+
+.scard-l {
+  font-family: var(--mo);
+  font-size: 9px;
+  letter-spacing: 2px;
+  color: var(--mu);
+  margin-top: 4px
+}
+
+.scard-n.pass {
+  color: var(--gn)
+}
+
+.scard-n.warn {
+  color: var(--am)
+}
+
+.scard-n.fail {
+  color: var(--rd)
+}
+
+.scard-n.info {
+  color: var(--cy)
+}
+
+/* CATEGORY SECTIONS */
+.cat {
+  margin-bottom: 16px;
+  border: 1px solid var(--br);
+  border-radius: 6px;
+  overflow: hidden
+}
+
+.cat-hdr {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  background: var(--s2);
+  border-bottom: 1px solid var(--br);
+  cursor: pointer;
+  user-select: none
+}
+
+.cat-hdr:hover {
+  background: var(--s3)
+}
+
+.cat-title {
+  font-family: var(--mo);
+  font-size: 11px;
+  letter-spacing: 1px;
+  color: var(--tx)
+}
+
+.cat-counts {
+  display: flex;
+  gap: 6px;
+  margin-left: auto
+}
+
+.pill {
+  font-family: var(--mo);
+  font-size: 9px;
+  padding: 2px 7px;
+  border-radius: 10px;
+  font-weight: 500
+}
+
+.pill.pass {
+  background: #0a2a1a;
+  color: var(--gn);
+  border: 1px solid #0f4028
+}
+
+.pill.warn {
+  background: #2a1e05;
+  color: var(--am);
+  border: 1px solid #4a3208
+}
+
+.pill.fail {
+  background: #2a0810;
+  color: var(--rd);
+  border: 1px solid #4a0f1e
+}
+
+.pill.info {
+  background: #051a2a;
+  color: var(--cy);
+  border: 1px solid #083350
+}
+
+/* CHECK ROWS */
+.checks {
+  background: var(--bg)
+}
+
+.check {
+  display: grid;
+  grid-template-columns: 22px 1fr auto;
+  gap: 8px;
+  align-items: start;
+  padding: 7px 14px;
+  border-bottom: 1px solid var(--br)
+}
+
+.check:last-child {
+  border-bottom: none
+}
+
+.check:hover {
+  background: var(--s1)
+}
+
+.check-icon {
+  font-family: var(--mo);
+  font-size: 12px;
+  font-weight: 500;
+  padding-top: 1px
+}
+
+.check-icon.pass {
+  color: var(--gn)
+}
+
+.check-icon.warn {
+  color: var(--am)
+}
+
+.check-icon.fail {
+  color: var(--rd)
+}
+
+.check-icon.info {
+  color: var(--cy)
+}
+
+.check-body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px
+}
+
+.check-title {
+  font-size: 12px;
+  color: var(--tx)
+}
+
+.check-detail {
+  font-family: var(--mo);
+  font-size: 10px;
+  color: var(--mu);
+  word-break: break-all
+}
+
+.check-detail.fail {
+  color: #ff7090
+}
+
+.check-detail.warn {
+  color: #ffcc60
+}
+
+.check-spec {
+  font-family: var(--mo);
+  font-size: 9px;
+  color: var(--dim);
+  margin-top: 1px
+}
+
+.check-badge {
+  font-family: var(--mo);
+  font-size: 9px;
+  color: var(--mu);
+  white-space: nowrap;
+  padding-top: 2px
+}
+
+/* PLACEHOLDER */
+.placeholder {
+  text-align: center;
+  padding: 60px 20px;
+  color: var(--dim);
+  font-family: var(--mo);
+  font-size: 11px;
+  letter-spacing: 1px
+}
+
+/* SPINNER */
+@keyframes spin {
+  to {
+    transform: rotate(360deg)
+  }
+}
+
+.spinner {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--br2);
+  border-top-color: var(--cy);
+  border-radius: 50%;
+  animation: spin .7s linear infinite;
+  vertical-align: middle;
+  margin-right: 6px
+}
+
+/* ── STREAM BAR ── */
+#streamBar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  background: #060810;
+  border-bottom: 1px solid var(--br2);
+  flex-wrap: wrap
+}
+
+#streamBar label {
+  font-family: var(--mo);
+  font-size: 9px;
+  letter-spacing: 2px;
+  color: var(--mu);
+  white-space: nowrap
+}
+
+#btnLoadStreams {
+  font-family: var(--sa);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 12px;
+  background: var(--s3);
+  color: var(--gn);
+  border: 1px solid var(--gn);
+  border-radius: 3px;
+  cursor: pointer;
+  white-space: nowrap
+}
+
+#btnLoadStreams:hover {
+  opacity: .85
+}
+
+#streamStatus {
+  font-family: var(--mo);
+  font-size: 10px;
+  color: var(--mu)
+}
+
+#selectedStreamBar {
+  font-family: var(--mo);
+  font-size: 10px;
+  color: var(--gn);
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer
+}
+
+#streamPicker {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 500;
+  background: rgba(0, 0, 0, .75);
+  align-items: center;
+  justify-content: center
+}
+
+#streamPicker.open {
+  display: flex
+}
+
+#pickerBox {
+  background: var(--bg);
+  border: 1px solid var(--br2);
+  border-radius: 8px;
+  width: 700px;
+  max-width: 96vw;
+  max-height: 80vh;
+  display: flex;
+  flex-direction: column
+}
+
+#pickerBox .pb-hdr {
+  display: flex;
+  align-items: center;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--br);
+  font-family: var(--mo);
+  font-size: 11px;
+  letter-spacing: 2px;
+  color: var(--cy)
+}
+
+#pickerBox .pb-hdr button {
+  margin-left: auto;
+  background: none;
+  border: none;
+  color: var(--mu);
+  font-size: 18px;
+  cursor: pointer;
+  line-height: 1
+}
+
+#pickerBox .pb-hdr button:hover {
+  color: var(--tx)
+}
+
+#streamList {
+  overflow-y: auto;
+  padding: 8px
+}
+
+.stream-card {
+  display: grid;
+  grid-template-columns: 140px 1fr;
+  border: 1px solid var(--br);
+  border-radius: 5px;
+  margin-bottom: 6px;
+  cursor: pointer;
+  transition: border-color .15s;
+  overflow: hidden
+}
+
+.stream-card:hover {
+  border-color: var(--cy)
+}
+
+.stream-card.active {
+  border-color: var(--gn)
+}
+
+.sc-left {
+  padding: 12px 14px;
+  background: var(--s1);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  border-right: 1px solid var(--br)
+}
+
+.sc-label {
+  font-family: var(--mo);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--cy)
+}
+
+.sc-active {
+  font-family: var(--mo);
+  font-size: 9px;
+  color: var(--gn);
+  display: none
+}
+
+.stream-card.active .sc-active {
+  display: block
+}
+
+.sc-right {
+  padding: 10px 14px;
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  gap: 4px
+}
+
+.sc-row {
+  display: flex;
+  gap: 8px;
+  align-items: baseline
+}
+
+.sc-key {
+  font-family: var(--mo);
+  font-size: 9px;
+  color: var(--mu);
+  width: 80px;
+  flex-shrink: 0
+}
+
+.sc-val {
+  font-family: var(--mo);
+  font-size: 10px;
+  color: var(--tx);
+  word-break: break-all
+}
+
+.sc-url {
+  font-family: var(--mo);
+  font-size: 9px;
+  color: var(--dim);
+  margin-top: 3px;
+  word-break: break-all;
+  line-height: 1.5
+}
+</style>
+</head>
+<body>
+
+<hdr>
+  <div class="logo">DASH<em>·</em>COMPLY</div>
+  <input id="proxyUrl" value="http://127.0.0.1:8765" placeholder="proxy base URL"
+    style="width:180px;flex:none"/>
+  <button id="btnLoadStreams" onclick="loadStreams()">LOAD STREAMS</button>
+  <span id="streamStatus"></span>
+  <span style="color:var(--mu);font-family:var(--mo);font-size:9px">or</span>
+  <input id="directUrl" placeholder="paste direct .mpd URL" style="flex:1;min-width:200px;background:#050709;border:1px solid var(--br2);border-radius:3px;color:var(--bl);font-family:var(--mo);font-size:10px;padding:5px 9px;outline:none"/>
+  <button class="btn" id="btnDirect" onclick="useDirectUrl()" style="background:var(--s3);color:var(--bl);border:1px solid var(--bl)">DIRECT</button>
+  <button class="btn" id="btnRun" onclick="runCheck()" style="margin-left:auto">RUN CHECK</button>
+  <button class="btn" id="btnExport" onclick="exportResults()" style="background:var(--s3);color:var(--gn);border:1px solid var(--gn);display:none">EXPORT TXT</button>
+  <button class="btn" id="btnCopy" onclick="copyResults()" style="background:var(--s3);color:var(--cy);border:1px solid var(--cy);display:none">COPY</button>
+  <prog-bar><prog-fill id="progFill"></prog-fill></prog-bar>
+</hdr>
+
+<div id="streamBar">
+  <label>STREAM</label>
+  <span id="selectedStreamBar" onclick="openPicker()" title="Click to change stream">
+    — click LOAD STREAMS then select a feed —
+  </span>
+  <button class="btn" onclick="openPicker()"
+    style="background:var(--s3);color:var(--cy);border:1px solid var(--br);padding:3px 10px;font-size:10px">
+    CHANGE
+  </button>
+</div>
+
+<div id="streamPicker">
+  <div id="pickerBox">
+    <div class="pb-hdr">SELECT STREAM <button onclick="closePicker()">&#x2715;</button></div>
+    <div id="streamList"></div>
+  </div>
+</div>
+
+<main>
+  <div id="summary" class="summary" style="display:none">
+    <div class="scard"><div class="scard-n pass" id="nPass">0</div><div class="scard-l">PASS</div></div>
+    <div class="scard"><div class="scard-n warn" id="nWarn">0</div><div class="scard-l">WARN</div></div>
+    <div class="scard"><div class="scard-n fail" id="nFail">0</div><div class="scard-l">FAIL</div></div>
+    <div class="scard"><div class="scard-n info" id="nInfo">0</div><div class="scard-l">INFO</div></div>
+  </div>
+  <div id="report"></div>
+  <div class="placeholder" id="placeholder">Press RUN COMPLIANCE CHECK to begin</div>
+</main>
+
+<script>
+// dash_compliance.html — Modular Block Pattern refactor.
+// Each "block" is a labelled namespace inside an IIFE.  The small public
+// surface at the bottom exposes only what inline HTML handlers need.
+(function() {
+  'use strict';
+
+  // ── State ───────────────────────────────────────────────────────────────
+  const State = {
+    MPD_NS: 'urn:mpeg:dash:schema:mpd:2011',
+    currentStream: null,
+    allStreams: [],
+    results: [],
+  };
+
+  // ── Dom ─────────────────────────────────────────────────────────────────
+  const Dom = {
+    $: id => document.getElementById(id),
+    setProgress(pct) {
+      const el = Dom.$('progFill');
+      if (el) el.style.width = pct + '%';
+    },
+  };
+
+  // ── Utils ───────────────────────────────────────────────────────────────
+  const Utils = {
+    proxyBase() {
+      return Dom.$('proxyUrl').value.replace(/\/$/, '');
+    },
+    // Resolve a DASH URL template against the MPD URL and an optional BaseURL.
+    //   * absolute        e.g. http://host/foo/
+    //   * scheme-relative e.g. //host/foo/
+    //   * server-relative e.g. /foo/
+    //   * pure relative   e.g. foo/
+    resolveAgainstMpd(mpdUrl, baseUrlText, templatePath) {
+      try {
+        const base = new URL(baseUrlText || '.', mpdUrl).toString();
+        const withSlash = base.endsWith('/') ? base : base + '/';
+        return new URL(templatePath, withSlash).toString();
+      } catch (e) {
+        return null;
+      }
+    },
+  };
+
+  // ── Streams ─────────────────────────────────────────────────────────────
+  const Streams = {
+    async load() {
+      const base = Utils.proxyBase();
+      const st = Dom.$('streamStatus');
+      st.style.color = 'var(--am)';
+      st.textContent = 'loading...';
+      try {
+        const r = await fetch(base + '/_config', {
+          cache: 'no-store'
+        });
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        const cfg = await r.json();
+        if (!cfg.streams || !cfg.streams.length)
+          throw new Error('no streams in config');
+        State.allStreams = cfg.streams;
+        st.style.color = 'var(--gn)';
+        st.textContent = cfg.streams.length + ' streams';
+        Picker.build();
+        Picker.open();
+      } catch (e) {
+        st.style.color = 'var(--rd)';
+        st.textContent = 'error: ' + e.message;
+      }
+    },
+
+    parseMeta(s) {
+      const url = s.proxyUrl || s.upstreamUrl || '';
+      const meta = {};
+      const mFlow = url.match(/flow_id\/([^/]+)/);
+      const mChannel = url.match(/channel_id\/([^/?]+)/);
+      const mProbe = url.match(/probe_id\/([^/]+)/);
+      const mSid = url.match(/[?&]sid=([^&]+)/);
+      if (mFlow) meta.flow = mFlow[1];
+      if (mChannel) meta.channel = mChannel[1];
+      if (mProbe) meta.probe = mProbe[1];
+      if (mSid) meta.sid = mSid[1].substring(0, 18) + '...';
+      try {
+        const u = new URL(s.proxyUrl || s.upstreamUrl || '');
+        meta.host = u.hostname + (u.port ? ':' + u.port : '');
+      } catch (e) {}
+      meta.subtitles = !(url.includes('disable_subtitles=1'));
+      return meta;
+    },
+
+    select(s) {
+      State.currentStream = s;
+      const meta = Streams.parseMeta(s);
+      const bar = Dom.$('selectedStreamBar');
+      bar.textContent = s.label +
+        (meta.flow ? '  |  flow ' + meta.flow : '') +
+        (meta.channel ? '  |  ch ' + meta.channel : '') +
+        (meta.host ? '  |  ' + meta.host : '');
+      bar.style.color = 'var(--gn)';
+      Picker.close();
+    },
+
+    loadDirect() {
+      const url = (Dom.$('directUrl')?.value || '').trim();
+      if (!url) return;
+      State.currentStream = {
+        label: 'Direct',
+        upstream: url,
+        upstreamUrl: url,
+        proxyUrl: url,
+      };
+      const bar = Dom.$('selectedStreamBar');
+      bar.textContent = 'DIRECT  |  ' + url;
+      bar.style.color = 'var(--cy)';
+      Picker.close();
+    },
+  };
+
+  // ── Picker ──────────────────────────────────────────────────────────────
+  const Picker = {
+    build() {
+      const list = Dom.$('streamList');
+      list.innerHTML = '';
+      State.allStreams.forEach(function(s) {
+        const meta = Streams.parseMeta(s);
+        const isActive = State.currentStream &&
+          State.currentStream.proxyUrl === s.proxyUrl;
+        const card = document.createElement('div');
+        card.className = 'stream-card' + (isActive ? ' active' : '');
+        card.innerHTML =
+          '<div class="sc-left">' +
+          '<div class="sc-label">' + s.label + '</div>' +
+          '<div class="sc-active">SELECTED</div>' +
+          '</div>' +
+          '<div class="sc-right">' +
+          (meta.host ? '<div class="sc-row"><span class="sc-key">UPSTREAM</span><span class="sc-val">' + meta.host + '</span></div>' : '') +
+          (meta.flow ? '<div class="sc-row"><span class="sc-key">FLOW ID</span><span class="sc-val">' + meta.flow + '</span></div>' : '') +
+          (meta.channel ? '<div class="sc-row"><span class="sc-key">CHANNEL</span><span class="sc-val">' + meta.channel + '</span></div>' : '') +
+          (meta.probe ? '<div class="sc-row"><span class="sc-key">PROBE ID</span><span class="sc-val">' + meta.probe + '</span></div>' : '') +
+          '<div class="sc-row"><span class="sc-key">CC</span><span class="sc-val" style="color:' + (meta.subtitles ? 'var(--gn)' : 'var(--rd)') + '">' + (meta.subtitles ? 'enabled' : 'disabled') + '</span></div>' +
+          (meta.sid ? '<div class="sc-row"><span class="sc-key">SID</span><span class="sc-val" style="color:var(--mu)">' + meta.sid + '</span></div>' : '') +
+          '<div class="sc-url">' + (s.proxyUrl || '').replace(/&/g, ' &') + '</div>' +
+          '</div>';
+        card.addEventListener('click', function() {
+          Streams.select(s);
+        });
+        list.appendChild(card);
+      });
+    },
+
+    open() {
+      if (!State.allStreams.length) {
+        Streams.load();
+        return;
+      }
+      Picker.build();
+      Dom.$('streamPicker').classList.add('open');
+    },
+
+    close() {
+      Dom.$('streamPicker').classList.remove('open');
+    },
+  };
+
+  // ── Fetch ───────────────────────────────────────────────────────────────
+  const Fetch = {
+    getManifestUrls() {
+      if (!State.currentStream) return null;
+      return {
+        origin: State.currentStream.upstream || State.currentStream.upstreamUrl || null,
+        proxy: State.currentStream.proxyUrl || null,
+      };
+    },
+
+    // Try origin first (what the encoder actually emitted).  If the browser
+    // can't reach it (CORS, internal-only net, DNS), fall back to the proxy
+    // copy.  The proxy rewrites <BaseURL> so URL-based checks against the
+    // proxy version reflect the proxy's output — which is why origin-first
+    // matters for spec compliance.
+    async withFallback(urls) {
+      const errs = [];
+      if (urls.origin) {
+        try {
+          const r = await fetch(urls.origin, {
+            cache: 'no-store',
+            mode: 'cors'
+          });
+          if (r.ok) {
+            const xml = await r.text();
+            return {
+              url: urls.origin,
+              xml,
+              source: 'origin',
+              size: xml.length
+            };
+          }
+          errs.push('origin HTTP ' + r.status);
+        } catch (e) {
+          errs.push('origin: ' + (e.message || e));
+        }
+      }
+      if (urls.proxy) {
+        try {
+          const r = await fetch(urls.proxy, {
+            cache: 'no-store'
+          });
+          if (r.ok) {
+            const xml = await r.text();
+            return {
+              url: urls.proxy,
+              xml,
+              source: 'proxy',
+              size: xml.length,
+              originErrors: errs
+            };
+          }
+          errs.push('proxy HTTP ' + r.status);
+        } catch (e) {
+          errs.push('proxy: ' + (e.message || e));
+        }
+      }
+      throw new Error('Manifest unreachable — ' + errs.join('; '));
+    },
+  };
+
+  // ── Boxes ───────────────────────────────────────────────────────────────
+  // ISO/IEC 14496-12 fMP4 box parsing helpers.
+  const Boxes = {
+    parse(buf, start, end) {
+      const v = new DataView(buf),
+        boxes = [];
+      let o = start;
+      while (o + 8 <= end) {
+        let size = v.getUint32(o);
+        const type = String.fromCharCode(
+          v.getUint8(o + 4), v.getUint8(o + 5),
+          v.getUint8(o + 6), v.getUint8(o + 7));
+        let hdr = 8;
+        if (size === 1) {
+          size = v.getUint32(o + 8) * 0x100000000 + v.getUint32(o + 12);
+          hdr = 16;
+        } else if (size === 0) {
+          size = end - o;
+        }
+        if (size < 8 || o + size > end) break;
+        boxes.push({
+          type,
+          start: o,
+          size,
+          data: o + hdr,
+          end: o + size
+        });
+        o += size;
+      }
+      return boxes;
+    },
+
+    find(buf, path, start, end) {
+      if (start === undefined) start = 0;
+      if (end === undefined) end = buf.byteLength;
+      let boxes = Boxes.parse(buf, start, end);
+      for (let i = 0; i < path.length; i++) {
+        const b = boxes.find(x => x.type === path[i]);
+        if (!b) return null;
+        if (i === path.length - 1) return b;
+        boxes = Boxes.parse(buf, b.data, b.end);
+      }
+      return null;
+    },
+
+    findIn(buf, startBox, path) {
+      if (!startBox) return null;
+      let boxes = Boxes.parse(buf, startBox.data, startBox.end);
+      for (let i = 0; i < path.length; i++) {
+        const b = boxes.find(x => x.type === path[i]);
+        if (!b) return null;
+        if (i === path.length - 1) return b;
+        boxes = Boxes.parse(buf, b.data, b.end);
+      }
+      return null;
+    },
+
+    all(buf, path, start, end) {
+      if (start === undefined) start = 0;
+      if (end === undefined) end = buf.byteLength;
+      let boxes = Boxes.parse(buf, start, end);
+      for (let i = 0; i < path.length - 1; i++) {
+        const b = boxes.find(x => x.type === path[i]);
+        if (!b) return [];
+        boxes = Boxes.parse(buf, b.data, b.end);
+      }
+      return boxes.filter(x => x.type === path[path.length - 1]);
+    },
+
+    str(buf, box, off, len) {
+      const v = new DataView(buf);
+      let s = '';
+      for (let i = 0; i < len; i++) s += String.fromCharCode(v.getUint8(box.data + off + i));
+      return s;
+    },
+
+    u32(buf, box, off) {
+      return new DataView(buf).getUint32(box.data + off);
+    },
+
+    u64(buf, box, off) {
+      const v = new DataView(buf);
+      return v.getUint32(box.data + off) * 0x100000000 +
+        v.getUint32(box.data + off + 4);
+    },
+
+    // Parse ftyp/styp compatible brands.
+    brands(buf, box) {
+      const major = Boxes.str(buf, box, 0, 4);
+      const count = Math.floor((box.size - box.data + box.start - 8) / 4);
+      const compat = [];
+      for (let i = 0; i < count; i++) compat.push(Boxes.str(buf, box, 8 + i * 4, 4));
+      return {
+        major,
+        compat
+      };
+    },
+  };
+
+  // ── Check ───────────────────────────────────────────────────────────────
+  // All spec compliance sub-checks live here.  They share the `add()`
+  // result-builder and pull from the modules above.
+  const Check = {
+    add(cat, status, title, detail, spec, value) {
+      State.results.push({
+        cat,
+        status,
+        title,
+        detail: detail || '',
+        spec: spec || '',
+        value: value || '',
+      });
+    },
+
+    // ── MPD structure / top-level attributes / CC + audio discovery ──
+    mpd(doc, xml) {
+      const root = doc.documentElement;
+      const ga = a => root.getAttribute(a) || '';
+      const cat = 'MPD Structure';
+
+      const type = ga('type');
+      Check.add(cat, type === 'dynamic' ? 'pass' : 'fail', 'MPD type is "dynamic"',
+        `Found: type="${type}"`, 'ISO 23009-1 §5.3.1');
+
+      const prof = ga('profiles');
+      const liveProfiles = [
+        'urn:mpeg:dash:profile:isoff-live:2011',
+        'urn:mpeg:dash:profile:full:2011'
+      ];
+      const profOk = liveProfiles.some(p => prof.includes(p));
+      Check.add(cat, profOk ? 'pass' : 'fail', 'Profile declared',
+        prof || '(missing)', 'ISO 23009-1 §8.4');
+      if (prof.includes('full:2011') && !prof.includes('isoff-live:2011'))
+        Check.add(cat, 'warn', 'Profile: full:2011 used instead of isoff-live:2011',
+          'DASH-IF IOP recommends isoff-live:2011 for live services',
+          'DASH-IF IOP §3.2');
+
+      const ast = ga('availabilityStartTime');
+      Check.add(cat, ast ? 'pass' : 'fail', 'availabilityStartTime present',
+        ast || '(missing)', 'ISO 23009-1 §5.3.1.2 — required for dynamic MPD');
+      if (ast && ast.startsWith('1970'))
+        Check.add(cat, 'warn', 'availabilityStartTime is epoch (1970-01-01)',
+          'Valid per spec but causes timestamp overflow in many players. Prefer actual start time.',
+          'DASH-IF IOP §4.3');
+
+      const mup = ga('minimumUpdatePeriod');
+      Check.add(cat, mup ? 'pass' : 'fail', 'minimumUpdatePeriod present',
+        mup || '(missing)', 'ISO 23009-1 §5.3.1.2 — required for dynamic MPD');
+
+      const mbt = ga('minBufferTime');
+      Check.add(cat, mbt ? 'pass' : 'fail', 'minBufferTime present',
+        mbt || '(missing)', 'ISO 23009-1 §5.3.1.2');
+
+      const tsbd = ga('timeShiftBufferDepth');
+      Check.add(cat, tsbd ? 'pass' : 'warn', 'timeShiftBufferDepth',
+        tsbd || '(not set — clients cannot determine DVR window size)',
+        'ISO 23009-1 §5.3.1.2 — recommended for live');
+
+      const spd = ga('suggestedPresentationDelay');
+      Check.add(cat, spd ? 'pass' : 'warn', 'suggestedPresentationDelay',
+        spd || '(not set)', 'ISO 23009-1 §5.3.1.2 — recommended for live');
+
+      const msd = ga('maxSegmentDuration');
+      Check.add(cat, msd ? 'pass' : 'info', 'maxSegmentDuration',
+        msd || '(not set)', 'ISO 23009-1 §5.3.1.2');
+
+      const utc = root.querySelector('UTCTiming');
+      Check.add(cat, utc ? 'pass' : 'warn', 'UTCTiming element present',
+        utc ? `scheme: ${utc.getAttribute('schemeIdUri')}` :
+              '(missing — clients must use local clock)',
+        'DASH-IF IOP §4.6 — required for low-latency live');
+
+      const sd = root.querySelector('ServiceDescription');
+      Check.add(cat, sd ? 'pass' : 'info', 'ServiceDescription present',
+        sd ? 'PlaybackRate bounds declared' : '(not present)',
+        'DASH-IF IOP §4.5');
+
+      const nonStd = [];
+      if (ga('tracks')) nonStd.push('tracks');
+      if (ga('holes')) nonStd.push('holes');
+      if (nonStd.length)
+        Check.add(cat, 'info', 'Non-standard MPD attributes detected',
+          nonStd.join(', ') + ' — proprietary extensions, ignored by compliant players',
+          'ISO 23009-1 §5.3.1');
+
+      // ── CC / Subtitle tracks ──
+      const catCC = 'Closed Captions';
+      const allAdps = Array.from(root.querySelectorAll('AdaptationSet'));
+      const textAdps = allAdps.filter(a =>
+        (a.getAttribute('contentType') || '').toLowerCase() === 'text' ||
+        (a.getAttribute('mimeType') || '').toLowerCase().includes('ttml') ||
+        (a.getAttribute('mimeType') || '').toLowerCase().includes('vtt')
+      );
+      Check.add(catCC, textAdps.length > 0 ? 'pass' : 'warn',
+        'CC/subtitle AdaptationSets present',
+        textAdps.length > 0 ? textAdps.length + ' text track(s) found' :
+                              'None found — stream may have disable_subtitles=1',
+        'CEA-608/708 monitoring');
+
+      if (textAdps.length > 0) {
+        const t708 = textAdps.filter(a => (a.getAttribute('lang') || '').includes('708'));
+        const t608 = textAdps.filter(a => (a.getAttribute('lang') || '').includes('608'));
+        if (t708.length) Check.add(catCC, 'pass', `CEA-708 services: ${t708.length}`,
+          t708.map(a => a.getAttribute('lang')).join(', '), 'CEA-708 (digital CC)');
+        if (t608.length) Check.add(catCC, 'pass', `CEA-608 services: ${t608.length}`,
+          t608.map(a => a.getAttribute('lang')).join(', '), 'CEA-608 (analog CC)');
+        for (const ta of textAdps) {
+          const tid = ta.getAttribute('id') || '?';
+          const mime = ta.getAttribute('mimeType') || '';
+          const lang = ta.getAttribute('lang') || '?';
+          const rep = ta.querySelector('Representation');
+          const codec = rep?.getAttribute('codecs') || '';
+          const bw = rep?.getAttribute('bandwidth') || '?';
+          Check.add(catCC, 'info', `Text AS id=${tid} lang="${lang}"`,
+            `${mime}  codecs=${codec||'?'}  bw=${bw} bps`);
+          const st = rep?.querySelector('SegmentTemplate');
+          if (st) {
+            const media = st.getAttribute('media') || '';
+            if (media.includes('start_time_ms'))
+              Check.add(catCC, 'info', `id=${tid}: HTTP time-parameter delivery`,
+                'subtitles.xml?start_time_ms=$Time$ — live TTML over HTTP',
+                'TTML live delivery');
+            else if (media.includes('.xml') || media.includes('ttml'))
+              Check.add(catCC, 'info', `id=${tid}: TTML segment delivery`, media);
+            Check.add(catCC, st.getAttribute('timescale') ? 'pass' : 'warn',
+              `id=${tid}: timescale declared`,
+              st.getAttribute('timescale') || '(missing)', 'ISO 23009-1 §5.3.7');
+          }
+        }
+      }
+
+      // ── Dual audio ──
+      const audioAdps = allAdps.filter(a =>
+        (a.getAttribute('contentType') || '').toLowerCase() === 'audio' ||
+        (a.getAttribute('mimeType') || '').toLowerCase().includes('audio')
+      );
+      if (audioAdps.length > 1) {
+        const langs = [...new Set(audioAdps.map(a => a.getAttribute('lang') || '?'))];
+        Check.add(catCC, 'info', `${audioAdps.length} audio AdaptationSets detected`,
+          'Langs: ' + langs.join(', ') +
+          (langs.length === 1 ? ' — possible SAP (Secondary Audio Program)' : ''),
+          'Dual audio may indicate main + SAP/DVS');
+      }
+
+      // ── Period ──
+      const catP = 'Period';
+      const period = root.querySelector('Period');
+      if (!period) {
+        Check.add(catP, 'fail', 'No Period element found', '', 'ISO 23009-1 §5.3.2');
+        return;
+      }
+
+      Check.add(catP, period.getAttribute('start') ? 'pass' : 'warn',
+        'Period@start present',
+        period.getAttribute('start') || '(missing)', 'ISO 23009-1 §5.3.2');
+      Check.add(catP, period.getAttribute('id') ? 'pass' : 'info',
+        'Period@id present',
+        period.getAttribute('id') || '(not set)', 'ISO 23009-1 §5.3.2');
+
+      // ── AdaptationSets ──
+      const catA = 'AdaptationSet';
+      const adps = period.querySelectorAll('AdaptationSet');
+      Check.add(catA, adps.length >= 2 ? 'pass' : 'warn',
+        `${adps.length} AdaptationSet(s) found`,
+        adps.length === 1 ? 'Only one track type present' : 'Video + Audio present',
+        'ISO 23009-1 §5.3.3');
+
+      for (const adp of adps) {
+        const ct = adp.getAttribute('contentType') || adp.getAttribute('mimeType') || '?';
+        const id = adp.getAttribute('id') || '?';
+        const label = `AS id=${id} (${ct})`;
+
+        Check.add(catA, adp.getAttribute('mimeType') ? 'pass' : 'fail',
+          `${label}: mimeType present`,
+          adp.getAttribute('mimeType') || '(missing)', 'ISO 23009-1 §5.3.3');
+        Check.add(catA, adp.getAttribute('contentType') ? 'pass' : 'warn',
+          `${label}: contentType present`,
+          adp.getAttribute('contentType') || '(not set)', 'ISO 23009-1 §5.3.3');
+        Check.add(catA,
+          adp.getAttribute('segmentAlignment') || adp.getAttribute('subsegmentAlignment') ?
+            'pass' : 'warn',
+          `${label}: segmentAlignment declared`,
+          adp.getAttribute('segmentAlignment') || '(not set)',
+          'ISO 23009-1 §5.3.3 — important for seamless adaptation');
+
+        if ((adp.getAttribute('contentType') || '').includes('video')) {
+          Check.add(catA,
+            adp.getAttribute('subsegmentStartsWithSAP') ||
+            adp.querySelector('Representation[subsegmentStartsWithSAP]') ?
+              'pass' : 'warn',
+            `${label}: subsegmentStartsWithSAP`,
+            'Not declared — random access point info unavailable to clients',
+            'DASH-IF IOP §3.2.4 — recommended for video');
+        }
+        if ((adp.getAttribute('contentType') || '').includes('audio')) {
+          Check.add(catA, adp.getAttribute('lang') ? 'pass' : 'warn',
+            `${label}: lang declared`,
+            adp.getAttribute('lang') || '(missing)', 'ISO 23009-1 §5.3.3');
+        }
+
+        // ── Representations ──
+        const catR = 'Representation';
+        const reps = adp.querySelectorAll('Representation');
+        if (reps.length === 1)
+          Check.add(catR, 'info', `${label}: single Representation (no ABR)`,
+            'Only one quality level — no adaptive bitrate switching possible',
+            'DASH-IF IOP §3.2 — multiple representations recommended');
+
+        for (const rep of reps) {
+          const rid = rep.getAttribute('id') || '?';
+          const rl = `Rep id=${rid}`;
+
+          Check.add(catR, rep.getAttribute('bandwidth') ? 'pass' : 'fail',
+            `${rl}: bandwidth present`,
+            rep.getAttribute('bandwidth') ?
+              rep.getAttribute('bandwidth') + ' bps' : '(missing — REQUIRED)',
+            'ISO 23009-1 §5.3.5.2');
+          Check.add(catR,
+            rep.getAttribute('codecs') || adp.getAttribute('codecs') ? 'pass' : 'fail',
+            `${rl}: codecs present`,
+            rep.getAttribute('codecs') || adp.getAttribute('codecs') || '(missing)',
+            'ISO 23009-1 §5.3.5.2');
+
+          if ((adp.getAttribute('contentType') || '').includes('video')) {
+            Check.add(catR,
+              rep.getAttribute('width') && rep.getAttribute('height') ? 'pass' : 'warn',
+              `${rl}: width/height present`,
+              rep.getAttribute('width') && rep.getAttribute('height') ?
+                `${rep.getAttribute('width')}×${rep.getAttribute('height')}` :
+                '(missing)',
+              'ISO 23009-1 §5.3.5.2');
+            Check.add(catR, rep.getAttribute('frameRate') ? 'pass' : 'info',
+              `${rl}: frameRate`,
+              rep.getAttribute('frameRate') || '(not declared)',
+              'ISO 23009-1 §5.3.5.2');
+          }
+          if ((adp.getAttribute('contentType') || '').includes('audio')) {
+            Check.add(catR, rep.getAttribute('audioSamplingRate') ? 'pass' : 'warn',
+              `${rl}: audioSamplingRate`,
+              rep.getAttribute('audioSamplingRate') || '(missing)',
+              'ISO 23009-1 §5.3.5.2');
+          }
+
+          // SegmentTemplate
+          const catST = 'SegmentTemplate';
+          const st = rep.querySelector('SegmentTemplate');
+          if (!st) {
+            Check.add(catST, 'fail', `${rl}: No SegmentTemplate found`,
+              '', 'ISO 23009-1 §5.3.7');
+            continue;
+          }
+
+          Check.add(catST, st.getAttribute('timescale') ? 'pass' : 'warn',
+            `${rl}: timescale declared`,
+            st.getAttribute('timescale') || '(defaults to 1 — precision risk)',
+            'ISO 23009-1 §5.3.7');
+          Check.add(catST, st.getAttribute('initialization') ? 'pass' : 'fail',
+            `${rl}: initialization template`,
+            st.getAttribute('initialization') || '(missing)', 'ISO 23009-1 §5.3.7');
+          Check.add(catST, st.getAttribute('media') ? 'pass' : 'fail',
+            `${rl}: media template`,
+            st.getAttribute('media') || '(missing)', 'ISO 23009-1 §5.3.7');
+          Check.add(catST, st.getAttribute('presentationTimeOffset') ? 'pass' : 'info',
+            `${rl}: presentationTimeOffset`,
+            st.getAttribute('presentationTimeOffset') || '0 (default)',
+            'ISO 23009-1 §5.3.7');
+
+          const tl = st.querySelector('SegmentTimeline');
+          Check.add(catST, tl ? 'pass' : 'fail', `${rl}: SegmentTimeline present`,
+            tl ? tl.querySelectorAll('S').length + ' S entries' : '(missing)',
+            'ISO 23009-1 §5.3.7.4 — required for $Time$ addressing');
+
+          // DASH 5.3.7.3: template variables can carry a printf specifier
+          // ($Time%09d$, $Number%04d$ etc).  Accept both plain and printf forms.
+          const _mtpl = st.getAttribute('media') || '';
+          const _hasTime = /\$Time(?:%\d*d)?\$/.test(_mtpl);
+          const _hasNumber = /\$Number(?:%\d*d)?\$/.test(_mtpl);
+          if (_mtpl && !_hasTime && !_hasNumber)
+            Check.add(catST, 'fail',
+              `${rl}: media template missing $Time$ or $Number$`,
+              _mtpl, 'ISO 23009-1 §5.3.7');
+
+          if (_mtpl && /\$(?:Time|Number)%\d*d\$/.test(_mtpl))
+            Check.add(catST, 'info', `${rl}: printf-style format in template`,
+              'Using ' + _mtpl.match(/\$(?:Time|Number)%\d*d\$/)[0] +
+              ' — valid per ISO 23009-1 §5.3.7.3',
+              'ISO 23009-1 §5.3.7.3');
+        }
+      }
+    },
+
+    // ── Text-track (TTML / WebVTT) segment fetch + parse ──
+    async textSegment(cat, mpdUrl, baseUrl, st, timescale, mime) {
+      const mediaTmpl = st.getAttribute('media') || '';
+      const tl = st.querySelector('SegmentTimeline');
+      if (!tl) {
+        Check.add(cat, 'info', 'Text: SegmentTimeline absent',
+          'HTTP time-parameter delivery; nothing to probe', '');
+        return;
+      }
+      const sEls = tl.querySelectorAll('S');
+      if (!sEls.length) {
+        Check.add(cat, 'info', 'Text: empty SegmentTimeline', 'no S entries', '');
+        return;
+      }
+      let cur = 0,
+        testT = 0;
+      for (const s of sEls) {
+        const t = parseInt(s.getAttribute('t') || cur);
+        const d = parseInt(s.getAttribute('d') || 0);
+        const r = parseInt(s.getAttribute('r') || 0);
+        testT = t + r * d;
+        cur = t + (r + 1) * d;
+      }
+      const url = Utils.resolveAgainstMpd(mpdUrl, baseUrl,
+        mediaTmpl.replace(/\$Time%\d*d\$/, String(testT))
+          .replace(/\$Time\$/, String(testT)));
+      if (!url) {
+        Check.add(cat, 'fail', 'Could not resolve text segment URL',
+          `tmpl=${mediaTmpl}  t=${testT}`);
+        return;
+      }
+      try {
+        const r = await fetch(url, {
+          cache: 'no-store'
+        });
+        Check.add(cat, r.ok ? 'pass' : 'fail', 'Text segment fetchable',
+          `HTTP ${r.status} · ${url.split('/').pop().substring(0,80)}`,
+          'ISO 23009-1 §6.3.4');
+        if (!r.ok) return;
+        const body = await r.text();
+        Check.add(cat, 'info', 'Text segment size',
+          (body.length / 1024).toFixed(1) + ' KB');
+        const wantsTtml = mime.includes('ttml') || mime.includes('xml');
+        if (wantsTtml) {
+          let doc;
+          try {
+            doc = new DOMParser().parseFromString(body, 'application/xml');
+          } catch (e) {
+            Check.add(cat, 'fail', 'Text: XML parse failed', e.message);
+            return;
+          }
+          const pe = doc.querySelector('parsererror');
+          if (pe) {
+            Check.add(cat, 'fail', 'Text: XML parse error',
+              pe.textContent.substring(0, 200));
+            return;
+          }
+          const rootEl = doc.documentElement;
+          const isTt = rootEl.localName === 'tt' ||
+            (rootEl.namespaceURI || '').includes('ttml');
+          Check.add(cat, isTt ? 'pass' : 'fail', 'Text: TTML root element <tt>',
+            rootEl.tagName + (rootEl.namespaceURI ? '  xmlns=' + rootEl.namespaceURI : ''),
+            'W3C TTML1 / IMSC1');
+          const bodyEl = rootEl.querySelector('body, [*|body]');
+          Check.add(cat, bodyEl ? 'pass' : 'warn', 'Text: <body> element present',
+            bodyEl ? 'Found' : 'Missing — subtitles may be empty', 'W3C TTML1');
+        } else {
+          const looksVtt = body.trim().startsWith('WEBVTT');
+          Check.add(cat, looksVtt ? 'pass' : 'info', 'Text: WebVTT signature',
+            looksVtt ? 'WEBVTT header present' :
+                       '(no WEBVTT signature — format unknown)',
+            'RFC 8216');
+        }
+      } catch (e) {
+        Check.add(cat, 'fail', 'Text segment fetch error', e.message);
+      }
+    },
+
+    // ── Segment (fMP4) checks ──
+    async segments(doc, mpdUrl) {
+      const root = doc.documentElement;
+      const period = root.querySelector('Period');
+      if (!period) return;
+
+      for (const adp of period.querySelectorAll('AdaptationSet')) {
+        const ct = adp.getAttribute('contentType') || '?';
+        const adpMime = (adp.getAttribute('mimeType') || '').toLowerCase();
+        const adpCodecs = (adp.getAttribute('codecs') || '').toLowerCase();
+        for (const rep of adp.querySelectorAll('Representation')) {
+          const rid = rep.getAttribute('id') || '?';
+          const cat = `Segment: ${ct} id=${rid}`;
+          const repCodecs = (rep.getAttribute('codecs') || '').toLowerCase();
+          const mime = (rep.getAttribute('mimeType') || adpMime).toLowerCase();
+          const codecs = repCodecs || adpCodecs;
+          // TTML / WebVTT tracks are XML / plain text, not fMP4 — detect
+          // them up front and route to the text-segment checker.
+          const isText = ct === 'text' || mime.includes('ttml') ||
+            mime.includes('vtt') || mime.includes('xml') ||
+            codecs === 'stpp' || codecs === 'wvtt';
+          // BaseURL priority: Rep > AS > Period > MPD.  First match wins.
+          const baseUrlEl =
+            rep.querySelector('BaseURL') ||
+            adp.querySelector('BaseURL') ||
+            period.querySelector('BaseURL') ||
+            root.querySelector(':scope > BaseURL');
+          const baseUrl = baseUrlEl?.textContent?.trim() || '';
+          const st = rep.querySelector('SegmentTemplate');
+          if (!st) continue;
+
+          const timescale = parseInt(st.getAttribute('timescale') || 1);
+          const pto = parseInt(st.getAttribute('presentationTimeOffset') || 0);
+          const initTmpl = st.getAttribute('initialization') || '';
+          const mediaTmpl = st.getAttribute('media') || '';
+
+          if (isText) {
+            await Check.textSegment(cat, mpdUrl, baseUrl, st, timescale, mime);
+            continue;
+          }
+
+          // ── Init segment ──
+          const initUrl = Utils.resolveAgainstMpd(mpdUrl, baseUrl, initTmpl);
+          if (!initUrl) {
+            Check.add(cat, 'fail', 'Could not resolve init segment URL',
+              `mpd=${mpdUrl}  baseUrl=${baseUrl}  tmpl=${initTmpl}`);
+            continue;
+          }
+          Dom.setProgress(70);
+          let initBuf = null;
+          try {
+            const r = await fetch(initUrl, {
+              cache: 'no-store'
+            });
+            Check.add(cat, r.ok ? 'pass' : 'fail', 'Init segment fetchable',
+              `HTTP ${r.status} — ${initUrl.split('/').pop()}`,
+              'ISO 23009-1 §6.3.3');
+            if (r.ok) {
+              initBuf = await r.arrayBuffer();
+              Check.add(cat, 'info', 'Init segment size',
+                (initBuf.byteLength / 1024).toFixed(1) + ' KB');
+            }
+          } catch (e) {
+            Check.add(cat, 'fail', 'Init segment fetch failed', e.message);
+          }
+
+          if (initBuf) {
+            Check.initDeep(cat, initBuf);
+            const topBoxes = Boxes.parse(initBuf, 0, initBuf.byteLength).map(b => b.type);
+            Check.add(cat, topBoxes.includes('ftyp') ? 'pass' : 'warn',
+              'Init: ftyp box present',
+              topBoxes.includes('ftyp') ? 'Found' :
+                'Missing — recommended for segment isolation',
+              'ISO 14496-12 §4.3');
+            Check.add(cat, topBoxes.includes('moov') ? 'pass' : 'fail',
+              'Init: moov box present',
+              topBoxes.includes('moov') ? 'Found' :
+                'Missing — init segment must contain moov',
+              'ISO 23009-1 §6.3.3');
+            Check.add(cat, !topBoxes.includes('mdat') ? 'pass' : 'warn',
+              'Init: no mdat box',
+              topBoxes.includes('mdat') ?
+                'mdat found in init — media data should be in media segments' :
+                'Clean init segment',
+              'ISO 23009-1 §6.3.3');
+            Check.add(cat,
+              topBoxes.includes('moov') && !!Boxes.find(initBuf, ['moov', 'mvex']) ?
+                'pass' : 'warn',
+              'Init: mvex box in moov',
+              Boxes.find(initBuf, ['moov', 'mvex']) ?
+                'Found — fragmented MP4 signalled correctly' :
+                'Missing — required for fMP4',
+              'ISO 14496-12 §8.8.1');
+            Check.add(cat,
+              topBoxes.includes('moov') &&
+              !!Boxes.find(initBuf, ['moov', 'mvex', 'trex']) ? 'pass' : 'fail',
+              'Init: trex box in mvex',
+              Boxes.find(initBuf, ['moov', 'mvex', 'trex']) ? 'Found' :
+                'Missing — required for fMP4',
+              'ISO 14496-12 §8.8.3');
+
+            const ftyp = Boxes.find(initBuf, ['ftyp']);
+            if (ftyp) {
+              const {
+                major,
+                compat
+              } = Boxes.brands(initBuf, ftyp);
+              const dashBrands = ['dash', 'iso6', 'iso5', 'iso4', 'isom', 'avc1', 'mp42'];
+              const hasDash = compat.some(b => dashBrands.includes(b.trim())) ||
+                dashBrands.includes(major.trim());
+              Check.add(cat, hasDash ? 'pass' : 'warn',
+                'Init: ftyp compatible brands',
+                `major="${major}"  compat=[${compat.join(', ')}]`,
+                'DASH-IF IOP — should include dash or iso6 brand');
+            }
+          }
+
+          // ── Media segment ──
+          const tl = st.querySelector('SegmentTimeline');
+          if (!tl) continue;
+          const sEls = tl.querySelectorAll('S');
+          if (!sEls.length) continue;
+
+          // Use second-to-last segment (more likely still live than the edge).
+          let segs = [];
+          let cur = 0;
+          for (const s of sEls) {
+            const t = parseInt(s.getAttribute('t') || cur);
+            const d = parseInt(s.getAttribute('d') || 0);
+            const r = parseInt(s.getAttribute('r') || 0);
+            for (let i = 0; i <= r; i++) segs.push({
+              t: t + i * d,
+              d
+            });
+            cur = t + (r + 1) * d;
+          }
+          const testSeg = segs[Math.max(0, segs.length - 3)];
+          const segFilename = mediaTmpl
+            .replace(/\$Time%\d*d\$/, String(testSeg.t))
+            .replace(/\$Time\$/, String(testSeg.t));
+          const segUrl = Utils.resolveAgainstMpd(mpdUrl, baseUrl, segFilename);
+          if (!segUrl) {
+            Check.add(cat, 'fail', 'Could not resolve media segment URL',
+              `tmpl=${mediaTmpl}  t=${testSeg.t}`);
+            continue;
+          }
+
+          Dom.setProgress(85);
+          let segBuf = null;
+          try {
+            const r = await fetch(segUrl, {
+              cache: 'no-store'
+            });
+            Check.add(cat, r.ok ? 'pass' : 'fail', 'Media segment fetchable',
+              `HTTP ${r.status} — ${segFilename}`, 'ISO 23009-1 §6.3.4');
+            if (r.ok) segBuf = await r.arrayBuffer();
+          } catch (e) {
+            Check.add(cat, 'fail', 'Media segment fetch failed', e.message);
+          }
+
+          if (segBuf) {
+            Check.mediaDeep(cat, segBuf, testSeg.t, timescale);
+            const topBoxes = Boxes.parse(segBuf, 0, segBuf.byteLength).map(b => b.type);
+            Check.add(cat, 'info', 'Media segment size',
+              (segBuf.byteLength / 1024).toFixed(1) + ' KB');
+
+            const styp = Boxes.find(segBuf, ['styp']);
+            if (styp) {
+              const {
+                major,
+                compat
+              } = Boxes.brands(segBuf, styp);
+              const dashBrands = ['msdh', 'dash', 'iso6', 'msix'];
+              const hasDash = compat.some(b => dashBrands.includes(b.trim())) ||
+                dashBrands.includes(major.trim());
+              Check.add(cat, hasDash ? 'pass' : 'warn',
+                'Media: styp compatible brands',
+                `major="${major}"  compat=[${compat.join(', ')}]`,
+                'DASH-IF IOP — should include msdh or msix');
+            } else {
+              Check.add(cat, 'warn', 'Media: no styp box',
+                'Recommended for DASH media segments', 'ISO 14496-12 §4.3');
+            }
+
+            Check.add(cat, topBoxes.includes('sidx') ? 'pass' : 'warn',
+              'Media: sidx box present',
+              topBoxes.includes('sidx') ?
+                'Found — random access points declared' :
+                'Missing — recommended for seeking and error recovery',
+              'DASH-IF IOP §3.2.3');
+
+            Check.add(cat, topBoxes.includes('moof') ? 'pass' : 'fail',
+              'Media: moof box present',
+              topBoxes.includes('moof') ? 'Found' :
+                'Missing — required for fragmented MP4',
+              'ISO 14496-12 §8.8.4');
+            Check.add(cat, topBoxes.includes('mdat') ? 'pass' : 'fail',
+              'Media: mdat box present',
+              topBoxes.includes('mdat') ? 'Found' : 'Missing — no media data',
+              'ISO 14496-12 §8.1');
+
+            const tfdt = Boxes.find(segBuf, ['moof', 'traf', 'tfdt']);
+            if (tfdt) {
+              const v = new DataView(segBuf);
+              const version = v.getUint8(tfdt.data);
+              const bmdt = version === 1 ?
+                Boxes.u64(segBuf, tfdt, 4) :
+                Boxes.u32(segBuf, tfdt, 4);
+              const expected = testSeg.t;
+              const diff = Math.abs(bmdt - expected);
+              const diffMs = (diff / timescale * 1000).toFixed(1);
+              const ok = diff < timescale; // within 1 second
+              Check.add(cat, ok ? 'pass' : 'fail',
+                'Media: tfdt vs MPD timestamp alignment',
+                `tfdt=${bmdt}  MPD t=${expected}  diff=${diff} ticks (${diffMs}ms)`,
+                'ISO 23009-1 §6.3.4 — baseMediaDecodeTime must match SegmentTimeline');
+            } else {
+              Check.add(cat, 'fail', 'Media: tfdt box missing in traf',
+                'baseMediaDecodeTime not declared', 'ISO 14496-12 §8.8.12');
+            }
+
+            const mfhd = Boxes.find(segBuf, ['moof', 'mfhd']);
+            if (mfhd) {
+              const seq = Boxes.u32(segBuf, mfhd, 4);
+              Check.add(cat, 'info', `Media: mfhd sequence number`,
+                String(seq), 'ISO 14496-12 §8.8.5');
+            }
+
+            const order = Boxes.parse(segBuf, 0, segBuf.byteLength).map(b => b.type);
+            const moofIdx = order.indexOf('moof'),
+              mdatIdx = order.indexOf('mdat');
+            if (moofIdx !== -1 && mdatIdx !== -1)
+              Check.add(cat, moofIdx < mdatIdx ? 'pass' : 'fail',
+                'Media: moof precedes mdat',
+                moofIdx < mdatIdx ? 'Correct order' :
+                  'mdat before moof — players cannot seek without moof',
+                'ISO 23009-1 §6.3.4');
+          }
+        }
+      }
+    },
+
+    // ── MPD namespace + XML declaration sanity ──
+    mpdNamespace(doc, xml) {
+      const cat = 'XML / Namespace';
+      const root = doc.documentElement;
+      const ns = root.namespaceURI || '';
+      Check.add(cat, ns === State.MPD_NS ? 'pass' : 'fail',
+        'MPD namespace declaration',
+        ns || '(missing)',
+        'ISO 23009-1 §B — xmlns="urn:mpeg:dash:schema:mpd:2011"');
+      Check.add(cat, root.tagName === 'MPD' ? 'pass' : 'fail',
+        'Root element is <MPD>', '<' + root.tagName + '>', 'ISO 23009-1 §5.3.1');
+      const schemaLoc = root.getAttribute('xsi:schemaLocation') ||
+        root.getAttributeNS('http://www.w3.org/2001/XMLSchema-instance',
+          'schemaLocation');
+      Check.add(cat, schemaLoc ? 'info' : 'info', 'xsi:schemaLocation',
+        schemaLoc || '(not declared — optional)', 'Optional per spec');
+      const decl = xml.match(/<\?xml[^?]*encoding=["']([^"']+)["']/i);
+      Check.add(cat, (decl && decl[1].toUpperCase() === 'UTF-8') ? 'pass' : 'info',
+        'XML declared encoding',
+        decl ? decl[1] : '(no XML declaration — defaults to UTF-8)',
+        'XML 1.0 recommends UTF-8');
+    },
+
+    // ── Period-level continuity checks ──
+    periods(doc) {
+      const cat = 'Periods';
+      const periods = Array.from(
+        doc.documentElement.querySelectorAll(':scope > Period'));
+      Check.add(cat, periods.length > 0 ? 'pass' : 'fail',
+        'At least one Period',
+        periods.length + ' period(s)', 'ISO 23009-1 §5.3.2');
+      let prev = -Infinity;
+      let monotonic = true;
+      periods.forEach(p => {
+        const s = p.getAttribute('start');
+        if (!s) return;
+        const m = s.match(/PT([\d.]+)S/);
+        if (!m) return;
+        const v = parseFloat(m[1]);
+        if (v < prev) monotonic = false;
+        prev = v;
+      });
+      Check.add(cat, monotonic ? 'pass' : 'fail',
+        'Period@start monotonic non-decreasing',
+        monotonic ? 'OK' : 'Periods out of order', 'ISO 23009-1 §5.3.2.2');
+      const ids = periods.map(p => p.getAttribute('id')).filter(Boolean);
+      Check.add(cat, new Set(ids).size === ids.length ? 'pass' : 'fail',
+        'Period@id values unique', ids.join(', ') || '(no ids set)',
+        'ISO 23009-1 §5.3.2.2');
+      const xlinks = periods.filter(
+        p => p.hasAttributeNS('http://www.w3.org/1999/xlink', 'href'));
+      if (xlinks.length)
+        Check.add(cat, 'info', `${xlinks.length} Period(s) use xlink:href`,
+          'Remote Period references', 'ISO 23009-1 §5.5');
+    },
+
+    // ── Deeper AS/Rep checks ──
+    adaptationDeep(doc) {
+      const cat = 'AS / Rep deep';
+      const root = doc.documentElement;
+
+      // Representation@id uniqueness across the MPD (required).
+      const repIds = [];
+      for (const r of root.querySelectorAll('Representation')) {
+        const id = r.getAttribute('id');
+        if (id) repIds.push(id);
+      }
+      Check.add(cat, new Set(repIds).size === repIds.length ? 'pass' : 'fail',
+        'Representation@id unique across MPD',
+        repIds.length + ' ids, ' + (repIds.length - new Set(repIds).size) +
+        ' duplicates',
+        'ISO 23009-1 §5.3.5.2 — MUST be unique');
+
+      // AdaptationSet@id uniqueness within Period.
+      for (const period of root.querySelectorAll('Period')) {
+        const asIds = Array.from(period.querySelectorAll(':scope > AdaptationSet'))
+          .map(a => a.getAttribute('id')).filter(Boolean);
+        if (asIds.length > 1)
+          Check.add(cat, new Set(asIds).size === asIds.length ? 'pass' : 'fail',
+            'AdaptationSet@id unique within Period', asIds.join(', '),
+            'ISO 23009-1 §5.3.3.2');
+      }
+
+      // Role / Accessibility descriptors + par + maxFrameRate.
+      for (const adp of root.querySelectorAll('AdaptationSet')) {
+        const ct = (adp.getAttribute('contentType') || '').toLowerCase();
+        const id = adp.getAttribute('id') || '?';
+        const role = adp.querySelector('Role');
+        if (ct === 'audio') {
+          Check.add(cat, role ? 'pass' : 'warn',
+            `AS id=${id} (audio): Role element`,
+            role ? role.getAttribute('value') || '(value missing)' :
+              '(missing — main audio should declare Role@value="main")',
+            'ISO 23009-1 §5.8.5.1 / DASH-IF IOP §4.2');
+        }
+        const par = adp.getAttribute('par');
+        if (par)
+          Check.add(cat, /^\d+:\d+$/.test(par) ? 'pass' : 'fail',
+            `AS id=${id}: par format`, par, 'ISO 23009-1 §5.3.3.2 — X:Y');
+        const mfr = adp.getAttribute('maxFrameRate');
+        if (mfr) {
+          const v = parseFloat(mfr.split('/')[0]) /
+            parseFloat(mfr.split('/')[1] || 1);
+          Check.add(cat, (v > 0 && v <= 240) ? 'pass' : 'warn',
+            `AS id=${id}: maxFrameRate plausible`,
+            mfr + ' ≈ ' + v.toFixed(2) + ' fps', 'ISO 23009-1 §5.3.3.2');
+        }
+      }
+
+      // Representation codecs RFC 6381 sanity.
+      for (const rep of root.querySelectorAll('Representation')) {
+        const id = rep.getAttribute('id') || '?';
+        const codecs = rep.getAttribute('codecs') ||
+          rep.parentElement.getAttribute('codecs') || '';
+        if (!codecs) continue;
+        for (const c of codecs.split(',').map(s => s.trim())) {
+          if (/^avc[13]\./i.test(c))
+            Check.add(cat, /^avc[13]\.[0-9A-Fa-f]{6}$/.test(c) ? 'pass' : 'warn',
+              `Rep id=${id}: AVC codecs RFC 6381`, c,
+              'RFC 6381 §3.3 — avc1.PPCCLL');
+          else if (/^hv[ce]1\./i.test(c))
+            Check.add(cat,
+              /^hv[ce]1\.[A-Z0-9]+\.[A-Z0-9]+\.[A-Z0-9]+/.test(c) ? 'pass' : 'warn',
+              `Rep id=${id}: HEVC codecs RFC 6381`, c, 'RFC 6381 §3.3');
+          else if (/^mp4a\./i.test(c))
+            Check.add(cat,
+              /^mp4a\.[0-9A-Fa-f]{2}(\.\d+)?$/.test(c) ? 'pass' : 'warn',
+              `Rep id=${id}: MP4A codecs RFC 6381`, c,
+              'RFC 6381 §3.3 — mp4a.OTI[.AOT]');
+          else
+            Check.add(cat, 'info', `Rep id=${id}: codec (unchecked format)`, c, '');
+        }
+      }
+    },
+
+    // ── SegmentTimeline monotonicity + duration sanity ──
+    segmentTimelines(doc) {
+      const cat = 'SegmentTimeline';
+      let total = 0,
+        anyIssue = false;
+      for (const rep of doc.querySelectorAll('Representation')) {
+        const id = rep.getAttribute('id') || '?';
+        const st = rep.querySelector('SegmentTemplate');
+        if (!st) continue;
+        const tl = st.querySelector('SegmentTimeline');
+        if (!tl) continue;
+        const ss = Array.from(tl.querySelectorAll('S'));
+        total += ss.length;
+        let cur = null,
+          dur = null,
+          ok = true,
+          reason = '';
+        for (const s of ss) {
+          const t = s.hasAttribute('t') ? parseInt(s.getAttribute('t')) : null;
+          const d = parseInt(s.getAttribute('d') || 0);
+          const r = parseInt(s.getAttribute('r') || 0);
+          if (d <= 0) {
+            ok = false;
+            reason = 'd<=0';
+            break;
+          }
+          if (t != null) {
+            if (cur != null && t < cur) {
+              ok = false;
+              reason = 't decreased';
+              break;
+            }
+            cur = t;
+          }
+          cur = (cur || 0) + (r + 1) * d;
+          dur = d;
+        }
+        Check.add(cat, ok ? 'pass' : 'fail',
+          `Rep id=${id}: timeline monotonic + d>0`,
+          ok ? ss.length + ' entries' : 'reason: ' + reason,
+          'ISO 23009-1 §5.3.9.6');
+        if (!ok) anyIssue = true;
+      }
+      Check.add(cat, !anyIssue ? 'pass' : 'info', 'Timeline summary',
+        total + ' S entries across all representations', '');
+    },
+
+    // ── Low-latency DASH signalling ──
+    lowLatency(doc) {
+      const cat = 'Low-Latency';
+      const root = doc.documentElement;
+      const prof = root.getAttribute('profiles') || '';
+      const isLL = prof.includes('low-latency') || prof.includes('ll-live');
+      Check.add(cat, isLL ? 'pass' : 'info', 'Low-latency profile URN',
+        isLL ? prof : '(not declared — stream may still be LL-DASH)',
+        'DASH-IF IOP v5 §4.7');
+      let ato = 0,
+        atc = 0;
+      for (const st of doc.querySelectorAll('SegmentTemplate')) {
+        if (st.hasAttribute('availabilityTimeOffset')) ato++;
+        if (st.getAttribute('availabilityTimeComplete') === 'false') atc++;
+      }
+      Check.add(cat, ato > 0 ? 'pass' : 'info',
+        'SegmentTemplate@availabilityTimeOffset',
+        ato + ' template(s) declare an ATO',
+        'DASH-IF IOP §4.7.3.2 — required for chunked CMAF');
+      Check.add(cat, atc > 0 ? 'pass' : 'info',
+        'availabilityTimeComplete="false"',
+        atc + ' template(s) declare incomplete availability',
+        'DASH-IF IOP §4.7.3.2');
+      const sd = root.querySelector('ServiceDescription Latency');
+      if (sd) {
+        const tgt = sd.getAttribute('target') || '?';
+        const min = sd.getAttribute('min') || '?';
+        const max = sd.getAttribute('max') || '?';
+        Check.add(cat, 'info', 'ServiceDescription Latency',
+          `target=${tgt} min=${min} max=${max}`, 'DASH-IF IOP §4.5.3');
+      }
+    },
+
+    // ── DRM / encryption signalling ──
+    encryption(doc) {
+      const cat = 'DRM';
+      const cps = doc.querySelectorAll('ContentProtection');
+      if (!cps.length) {
+        Check.add(cat, 'info', 'No ContentProtection elements',
+          'stream appears clear', 'ISO 23009-1 §5.8.5.2');
+        return;
+      }
+      Check.add(cat, 'pass', `ContentProtection elements present`,
+        cps.length + ' element(s)', 'ISO 23009-1 §5.8.5.2');
+      const schemes = new Set();
+      for (const cp of cps) {
+        const s = cp.getAttribute('schemeIdUri') || '?';
+        schemes.add(s);
+        const val = cp.getAttribute('value') || '';
+        Check.add(cat, 'info', `scheme ${s.split(':').pop()}`,
+          s + (val ? '  value=' + val : ''), 'ISO 23009-1 §5.8.5.2');
+      }
+      const kid = Array.from(cps).some(cp =>
+        cp.getAttributeNS('urn:mpeg:cenc:2013', 'default_KID') ||
+        cp.getAttribute('cenc:default_KID'));
+      Check.add(cat, kid ? 'pass' : 'warn', 'cenc:default_KID attribute',
+        kid ? 'declared on at least one element' : 'missing on all CP elements',
+        'ISO 23001-7 §11');
+    },
+
+    // ── Timing freshness + UTCTiming ──
+    timing(doc) {
+      const cat = 'Timing';
+      const root = doc.documentElement;
+      const ast = root.getAttribute('availabilityStartTime');
+      Check.add(cat, (ast && !isNaN(new Date(ast))) ? 'pass' : 'fail',
+        'availabilityStartTime parseable as date-time', ast || '(missing)',
+        'ISO 23009-1 §5.3.1.2');
+      const pub = root.getAttribute('publishTime');
+      if (pub) {
+        const age = Math.round((Date.now() - new Date(pub).getTime()) / 1000);
+        const status = (age >= 0 && age < 60) ? 'pass' :
+          (age < 300) ? 'warn' : 'fail';
+        Check.add(cat, status, 'publishTime freshness',
+          `age = ${age} s${age<0?' (in the future — clock skew?)':''}`,
+          'DASH-IF IOP §4.3');
+      }
+      const known = [
+        'urn:mpeg:dash:utc:http-xsdate:2014',
+        'urn:mpeg:dash:utc:http-iso:2014',
+        'urn:mpeg:dash:utc:http-ntp:2014',
+        'urn:mpeg:dash:utc:ntp:2014',
+        'urn:mpeg:dash:utc:direct:2014',
+        'urn:mpeg:dash:utc:http-head:2014',
+      ];
+      for (const u of doc.querySelectorAll('UTCTiming')) {
+        const s = u.getAttribute('schemeIdUri') || '';
+        Check.add(cat, known.includes(s) ? 'pass' : 'warn',
+          'UTCTiming scheme recognised',
+          s || '(missing)', 'DASH-IF IOP §4.6 (acceptable schemes)');
+      }
+    },
+
+    // ── Deep init segment box checks ──
+    initDeep(cat, buf) {
+      const moov = Boxes.find(buf, ['moov']);
+      if (!moov) return;
+      // mvhd: movie header with timescale.
+      const mvhd = Boxes.findIn(buf, moov, ['mvhd']);
+      if (mvhd) {
+        const v = new DataView(buf);
+        const version = v.getUint8(mvhd.data);
+        const off = version === 1 ? 20 : 12;
+        const ts = v.getUint32(mvhd.data + off);
+        Check.add(cat, ts > 0 ? 'pass' : 'fail', 'Init: mvhd timescale',
+          'timescale=' + ts, 'ISO 14496-12 §8.2.2');
+      } else {
+        Check.add(cat, 'fail', 'Init: mvhd missing', 'No movie header in moov',
+          'ISO 14496-12 §8.2.2');
+      }
+      const trak = Boxes.findIn(buf, moov, ['trak']);
+      const tkhd = trak ? Boxes.findIn(buf, trak, ['tkhd']) : null;
+      if (tkhd) {
+        const v = new DataView(buf);
+        const version = v.getUint8(tkhd.data);
+        const off = version === 1 ? 28 : 16;
+        const trackId = v.getUint32(tkhd.data + off);
+        const flags = (v.getUint32(tkhd.data) & 0x00ffffff);
+        const enabled = (flags & 0x1) !== 0;
+        Check.add(cat, enabled ? 'pass' : 'warn',
+          'Init: tkhd track_enabled flag',
+          enabled ? 'enabled' : 'disabled (flag=0)', 'ISO 14496-12 §8.3.2');
+        Check.add(cat, 'info', 'Init: tkhd track_ID', String(trackId),
+          'ISO 14496-12 §8.3.2');
+      }
+      const mdia = trak ? Boxes.findIn(buf, trak, ['mdia']) : null;
+      const mdhd = mdia ? Boxes.findIn(buf, mdia, ['mdhd']) : null;
+      if (mdhd) {
+        const v = new DataView(buf);
+        const version = v.getUint8(mdhd.data);
+        const off = version === 1 ? 20 : 12;
+        const ts = v.getUint32(mdhd.data + off);
+        Check.add(cat, ts > 0 ? 'pass' : 'fail',
+          'Init: mdhd media timescale', 'timescale=' + ts,
+          'ISO 14496-12 §8.4.2');
+      }
+      const hdlr = mdia ? Boxes.findIn(buf, mdia, ['hdlr']) : null;
+      if (hdlr) {
+        const handler = Boxes.str(buf, hdlr, 8, 4);
+        const ok = ['vide', 'soun', 'subt', 'text', 'meta'].includes(handler);
+        Check.add(cat, ok ? 'pass' : 'warn', 'Init: hdlr handler type',
+          handler, 'ISO 14496-12 §8.4.3');
+      }
+      const mvex = Boxes.findIn(buf, moov, ['mvex']);
+      const trex = mvex ? Boxes.findIn(buf, mvex, ['trex']) : null;
+      if (trex) {
+        const v = new DataView(buf);
+        const defDescIdx = v.getUint32(trex.data + 8);
+        Check.add(cat, defDescIdx >= 1 ? 'pass' : 'warn',
+          'Init: trex default_sample_description_index',
+          String(defDescIdx), 'ISO 14496-12 §8.8.3');
+      }
+    },
+
+    // ── Deep media segment box checks ──
+    mediaDeep(cat, buf, expectedT, timescale) {
+      const moof = Boxes.find(buf, ['moof']);
+      if (!moof) return;
+      const mfhd = Boxes.findIn(buf, moof, ['mfhd']);
+      if (mfhd) {
+        const seq = Boxes.u32(buf, mfhd, 4);
+        Check.add(cat, seq > 0 ? 'pass' : 'warn',
+          'Media: mfhd sequence_number > 0', String(seq),
+          'ISO 14496-12 §8.8.5');
+      }
+      const traf = Boxes.findIn(buf, moof, ['traf']);
+      const tfhd = traf ? Boxes.findIn(buf, traf, ['tfhd']) : null;
+      if (tfhd) {
+        const v = new DataView(buf);
+        const flags = v.getUint32(tfhd.data) & 0x00ffffff;
+        Check.add(cat, 'info', 'Media: tfhd flags',
+          '0x' + flags.toString(16).padStart(6, '0'),
+          'ISO 14496-12 §8.8.7');
+      }
+      const trun = traf ? Boxes.findIn(buf, traf, ['trun']) : null;
+      if (trun) {
+        const v = new DataView(buf);
+        const sampleCount = v.getUint32(trun.data + 4);
+        Check.add(cat, sampleCount > 0 ? 'pass' : 'fail',
+          'Media: trun sample_count > 0',
+          String(sampleCount), 'ISO 14496-12 §8.8.8');
+      } else {
+        Check.add(cat, 'warn', 'Media: trun box missing',
+          'no track fragment run', 'ISO 14496-12 §8.8.8');
+      }
+      const sidx = Boxes.find(buf, ['sidx']);
+      if (sidx) {
+        const v = new DataView(buf);
+        const version = v.getUint8(sidx.data);
+        const refId = v.getUint32(sidx.data + 4);
+        const ts = v.getUint32(sidx.data + 8);
+        const ept = version === 0 ?
+          v.getUint32(sidx.data + 12) :
+          (v.getUint32(sidx.data + 12) * 0x100000000 +
+           v.getUint32(sidx.data + 16));
+        Check.add(cat, refId > 0 ? 'pass' : 'warn',
+          'Media: sidx reference_ID', String(refId), 'ISO 14496-12 §8.16.3');
+        Check.add(cat, ts > 0 ? 'pass' : 'warn',
+          'Media: sidx timescale', String(ts), 'ISO 14496-12 §8.16.3');
+        Check.add(cat, 'info',
+          'Media: sidx earliest_presentation_time', String(ept),
+          'ISO 14496-12 §8.16.3');
+      }
+      const prft = Boxes.find(buf, ['prft']);
+      if (prft) Check.add(cat, 'pass',
+        'Media: prft box (producer reference time) present',
+        'Enables wall-clock alignment for low-latency',
+        'ISO 14496-12 §8.16.5');
+    },
+  };
+
+  // ── Dashif ──────────────────────────────────────────────────────────────
+  // Legacy Docker-validator driver.  Kept verbatim behind its own module —
+  // no UI currently wires this up, but a future "Full Conformance" button
+  // can call `Dashif.runLegacy()` without re-plumbing state.
+  const Dashif = {
+    async runLegacy() {
+      const urls = Fetch.getManifestUrls();
+      if (!urls) {
+        alert('Select a stream first — click LOAD STREAMS');
+        return;
+      }
+      const dashifBase = (Dom.$('dashifUrl').value ||
+        'http://127.0.0.1:8080').replace(/\/$/, '');
+      const btn = Dom.$('btnFullConf');
+      btn.disabled = true;
+      btn.innerHTML = '<span class="spinner"></span>DASH-IF…';
+
+      State.results.length = 0;
+      Dom.$('placeholder').style.display = 'none';
+      Dom.$('report').innerHTML = '';
+      Dom.$('summary').style.display = 'none';
+      Dom.setProgress(5);
+
+      const sources = [];
+      if (urls.origin) sources.push({
+        name: 'ORIGIN',
+        url: urls.origin
+      });
+      if (urls.proxy) sources.push({
+        name: 'PROXY',
+        url: urls.proxy
+      });
+      if (!sources.length) {
+        Check.add('DASH-IF', 'fail', 'No URLs available',
+          'stream has neither origin nor proxy URL');
+        Report.render();
+        btn.disabled = false;
+        btn.textContent = 'FULL CONFORMANCE';
+        return;
+      }
+
+      let step = 0;
+      for (const src of sources) {
+        step++;
+        Dom.setProgress(10 + (step / sources.length) * 85);
+        const cat = `DASH-IF [${src.name}]`;
+        Check.add(cat, 'info', `Source URL`, src.url,
+          'ISO/IEC 23009-1 conformance');
+        try {
+          const endpoint = `${dashifBase}/Utils/Process_cli.php?url=${encodeURIComponent(src.url)}&cmaf=1&ll=1`;
+          const t0 = performance.now();
+          const r = await fetch(endpoint, {
+            cache: 'no-store'
+          });
+          const ms = Math.round(performance.now() - t0);
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          const raw = await r.text();
+          Check.add(cat, 'info', `Validator responded`,
+            `${ms} ms · ${(raw.length/1024).toFixed(1)} KB`);
+          let parsed;
+          try {
+            parsed = JSON.parse(raw);
+          } catch {
+            parsed = {
+              raw
+            };
+          }
+          Dashif.ingest(cat, parsed);
+        } catch (e) {
+          Check.add(cat, 'fail', 'DASH-IF validator unreachable',
+            (e.message || e) + '\n\nStart it with:\n  docker run -d -p 8080:80 dashif/conformance:latest\n\n' +
+            'If already running, the browser may be blocking CORS — use Chrome/Edge with \n' +
+            '--disable-web-security (for testing only), or put the validator behind your proxy.',
+            'DASH-IF Conformance Tool');
+        }
+      }
+
+      Dom.setProgress(100);
+      Report.render();
+      btn.disabled = false;
+      btn.textContent = 'FULL CONFORMANCE';
+      setTimeout(() => Dom.setProgress(0), 1000);
+    },
+
+    // The DASH-IF validator returns results in several shapes depending on
+    // the Docker image tag.  Try them in order, falling back to raw text.
+    ingest(cat, data) {
+      // Shape A (newer): { entries: [ { Section, Severity, Rule, Message } ] }
+      if (Array.isArray(data.entries)) {
+        for (const e of data.entries) Dashif.ingestEntry(cat, e);
+        if (!data.entries.length)
+          Check.add(cat, 'pass', 'No issues reported', '(empty entries[])');
+        return;
+      }
+      // Shape B: per-module verdicts { MPD: {...}, SegmentValidation: {...} }
+      if (data.modules || data.MPD || data.SegmentValidation) {
+        const mods = data.modules || data;
+        for (const [name, mod] of Object.entries(mods)) {
+          if (!mod || typeof mod !== 'object') continue;
+          const verdict = (mod.verdict || mod.Verdict || '').toString().toUpperCase();
+          const status = verdict === 'PASS' || verdict === 'OK' ? 'pass' :
+            verdict === 'FAIL' || verdict === 'ERROR' ? 'fail' :
+            verdict === 'WARN' || verdict === 'WARNING' ? 'warn' : 'info';
+          Check.add(cat, status, name,
+            mod.summary || mod.message || JSON.stringify(mod).substring(0, 240));
+          if (Array.isArray(mod.entries))
+            for (const e of mod.entries) Dashif.ingestEntry(cat + ' / ' + name, e);
+        }
+        return;
+      }
+      // Shape C: overall verdict only
+      if (data.verdict) {
+        const status = String(data.verdict).toUpperCase() === 'OK' ? 'pass' : 'fail';
+        Check.add(cat, status, 'Overall verdict', String(data.verdict));
+        return;
+      }
+      // Shape D (fallback): raw text — classify each line heuristically
+      const text = data.raw || (typeof data === 'string' ? data : JSON.stringify(data));
+      const lines = text.split('\n').map(l => l.trim()).filter(Boolean);
+      for (const line of lines.slice(0, 200)) {
+        const L = line.toLowerCase();
+        const status =
+          L.includes('error') || L.includes('invalid') || L.includes(' fail') ? 'fail' :
+          L.includes('warn') ? 'warn' :
+          L.includes('pass') || L.includes(' ok') ? 'pass' : 'info';
+        Check.add(cat, status, line.substring(0, 140), '');
+      }
+      if (lines.length > 200)
+        Check.add(cat, 'info',
+          `(${lines.length - 200} more lines truncated)`, '');
+    },
+
+    // Per-entry ingestion — normalises the validator's rule/severity shape
+    // into our status/title/detail format.
+    ingestEntry(cat, e) {
+      const sev = String(e.Severity || e.severity || '').toUpperCase();
+      const status = sev === 'ERROR' || sev === 'FAIL' ? 'fail' :
+        sev === 'WARN' || sev === 'WARNING' ? 'warn' :
+        sev === 'INFO' ? 'info' : 'pass';
+      const title = e.Rule || e.rule || e.Section || e.section || '(unnamed rule)';
+      const detail = e.Message || e.message || '';
+      Check.add(cat, status, title, detail,
+        e.Spec || e.spec || e.Reference || '');
+    },
+  };
+
+  // ── Run ─────────────────────────────────────────────────────────────────
+  // Top-level orchestrator: pull manifest, run all checks, render.
+  const Run = {
+    async check() {
+      State.results.length = 0;
+      const btn = Dom.$('btnRun');
+      btn.disabled = true;
+      btn.innerHTML = '<span class="spinner"></span>Checking…';
+      Dom.$('placeholder').innerHTML =
+        '<span class="spinner"></span>Fetching manifest…';
+      Dom.$('placeholder').style.display = 'block';
+      Dom.$('summary').style.display = 'none';
+      Dom.$('report').innerHTML = '';
+      Dom.setProgress(10);
+
+      const urls = Fetch.getManifestUrls();
+      if (!urls) {
+        Dom.$('placeholder').innerHTML =
+          'Select a stream first — click LOAD STREAMS';
+        btn.disabled = false;
+        btn.textContent = 'RUN CHECK';
+        Dom.setProgress(0);
+        return;
+      }
+
+      let doc = null,
+        fetched = null;
+      try {
+        fetched = await Fetch.withFallback(urls);
+        Dom.setProgress(30);
+        doc = new DOMParser().parseFromString(fetched.xml, 'application/xml');
+        if (doc.documentElement.tagName === 'parsererror')
+          throw new Error('XML parse error');
+        const streamLabel = State.currentStream ? State.currentStream.label : '';
+        const sourceLabel = fetched.source === 'origin' ?
+          'ORIGIN (direct upstream)' :
+          'PROXY (fell back — origin unreachable from this browser)';
+        const srcStatus = fetched.source === 'origin' ? 'pass' : 'warn';
+        Check.add('Manifest Fetch', srcStatus,
+          `Manifest fetched from ${sourceLabel}`,
+          `HTTP 200 · ${(fetched.size/1024).toFixed(1)} KB · ${streamLabel}\n${fetched.url}` +
+          (fetched.originErrors && fetched.originErrors.length ?
+            `\norigin error(s): ${fetched.originErrors.join(' | ')}` : ''),
+          fetched.source === 'origin' ?
+            'Testing the upstream feed directly' :
+            'Proxy rewrites <BaseURL>/SegmentTemplate URLs; URL-related checks reflect the proxy output, not the encoder\'s. Non-URL checks (timescales, codecs, fMP4 box structure, tfdt alignment) are still valid.');
+      } catch (e) {
+        Check.add('Manifest Fetch', 'fail',
+          'Failed to fetch manifest from both origin and proxy',
+          e.message + '\n\nIs the proxy running? (python3 DASH_proxy_scale.py)');
+        Report.render();
+        btn.disabled = false;
+        btn.textContent = 'RUN CHECK';
+        Dom.setProgress(0);
+        return;
+      }
+
+      Dom.setProgress(40);
+      Dom.$('placeholder').innerHTML =
+        '<span class="spinner"></span>Checking MPD structure…';
+      Check.mpdNamespace(doc, fetched.xml);
+      Check.mpd(doc, fetched.xml);
+      Check.periods(doc);
+      Check.adaptationDeep(doc);
+      Check.segmentTimelines(doc);
+      Check.lowLatency(doc);
+      Check.encryption(doc);
+      Check.timing(doc);
+
+      Dom.setProgress(65);
+      Dom.$('placeholder').innerHTML =
+        '<span class="spinner"></span>Fetching segments…';
+      await Check.segments(doc, fetched.url);
+
+      Dom.setProgress(100);
+      Report.render();
+      btn.disabled = false;
+      btn.textContent = 'RUN COMPLIANCE CHECK';
+      setTimeout(() => Dom.setProgress(0), 1000);
+    },
+  };
+
+  // ── Report ──────────────────────────────────────────────────────────────
+  // DOM rendering.  Also reveals the export/copy buttons on completion
+  // (previously a monkey-patch on renderReport — now inlined here).
+  const Report = {
+    render() {
+      Dom.$('placeholder').style.display = 'none';
+      Dom.$('summary').style.display = 'grid';
+
+      let pass = 0,
+        warn = 0,
+        fail = 0,
+        info = 0;
+      State.results.forEach(r => {
+        if (r.status === 'pass') pass++;
+        else if (r.status === 'warn') warn++;
+        else if (r.status === 'fail') fail++;
+        else info++;
+      });
+      Dom.$('nPass').textContent = pass;
+      Dom.$('nWarn').textContent = warn;
+      Dom.$('nFail').textContent = fail;
+      Dom.$('nInfo').textContent = info;
+
+      const cats = {};
+      for (const r of State.results) {
+        if (!cats[r.cat]) cats[r.cat] = {
+          pass: 0,
+          warn: 0,
+          fail: 0,
+          info: 0,
+          items: []
+        };
+        cats[r.cat][r.status]++;
+        cats[r.cat].items.push(r);
+      }
+
+      const icons = {
+        pass: '✓',
+        warn: '⚠',
+        fail: '✗',
+        info: 'i'
+      };
+      const labels = {
+        pass: 'PASS',
+        warn: 'WARN',
+        fail: 'FAIL',
+        info: 'INFO'
+      };
+
+      let html = '';
+      for (const [catName, cat] of Object.entries(cats)) {
+        const pills = Object.entries({
+            fail: cat.fail,
+            warn: cat.warn,
+            pass: cat.pass,
+            info: cat.info
+          })
+          .filter(([, n]) => n > 0)
+          .map(([s, n]) => `<span class="pill ${s}">${n} ${labels[s]}</span>`)
+          .join('');
+
+        const defaultOpen = cat.fail > 0 || cat.warn > 0;
+        html += `<div class="cat">
+      <div class="cat-hdr" onclick="this.nextElementSibling.style.display=this.nextElementSibling.style.display==='none'?'':'none'">
+        <span class="cat-title">${catName.toUpperCase()}</span>
+        <span class="cat-counts">${pills}</span>
+      </div>
+      <div class="checks" ${defaultOpen?'':'style="display:none"'}>`;
+
+        for (const item of cat.items) {
+          html += `<div class="check">
+        <span class="check-icon ${item.status}">${icons[item.status]}</span>
+        <div class="check-body">
+          <span class="check-title">${item.title}</span>
+          ${item.detail?`<span class="check-detail ${item.status==='fail'?'fail':item.status==='warn'?'warn':''}">${item.detail}</span>`:''}
+          ${item.spec?`<span class="check-spec">${item.spec}</span>`:''}
+        </div>
+        <span class="check-badge">${item.value}</span>
+      </div>`;
+        }
+        html += `</div></div>`;
+      }
+      Dom.$('report').innerHTML = html;
+
+      // Reveal export/copy buttons once a report exists.
+      const be = Dom.$('btnExport');
+      const bc = Dom.$('btnCopy');
+      if (be) be.style.display = '';
+      if (bc) bc.style.display = '';
+    },
+  };
+
+  // ── Export ──────────────────────────────────────────────────────────────
+  const Export = {
+    buildText() {
+      if (!State.results.length) return 'No results yet.';
+      const ts = new Date().toISOString();
+      let lines = [
+        'DASH COMPLIANCE REPORT',
+        'Flow: 77213  |  ' + ts,
+        '='.repeat(60),
+        ''
+      ];
+      const counts = {
+        pass: 0,
+        warn: 0,
+        fail: 0,
+        info: 0
+      };
+      State.results.forEach(r => counts[r.status]++);
+      lines.push(
+        `SUMMARY:  ${counts.pass} PASS  ${counts.warn} WARN  ${counts.fail} FAIL  ${counts.info} INFO`,
+        '');
+
+      let lastCat = '';
+      for (const r of State.results) {
+        if (r.cat !== lastCat) {
+          lines.push('', `── ${r.cat} ──`, '');
+          lastCat = r.cat;
+        }
+        const icon = {
+          pass: '[PASS]',
+          warn: '[WARN]',
+          fail: '[FAIL]',
+          info: '[INFO]'
+        }[r.status];
+        lines.push(`${icon}  ${r.title}`);
+        if (r.detail) lines.push(`         ${r.detail}`);
+        if (r.spec) lines.push(`         ${r.spec}`);
+      }
+      return lines.join('\n');
+    },
+
+    download() {
+      const txt = Export.buildText();
+      const a = document.createElement('a');
+      a.href = 'data:text/plain;charset=utf-8,' + encodeURIComponent(txt);
+      a.download = 'dash_compliance_' + Date.now() + '.txt';
+      a.click();
+    },
+
+    copy() {
+      const btn = Dom.$('btnCopy');
+      navigator.clipboard.writeText(Export.buildText()).then(() => {
+        btn.textContent = 'COPIED!';
+        setTimeout(() => btn.textContent = 'COPY', 2000);
+      });
+    },
+  };
+
+  // ── Init ────────────────────────────────────────────────────────────────
+  const Init = {
+    wire() {
+      document.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape') Picker.close();
+      });
+    },
+  };
+
+  // ── Public ──────────────────────────────────────────────────────────────
+  // Slim global surface for inline handlers (onclick=) in the HTML.
+  window.loadStreams = () => Streams.load();
+  window.useDirectUrl = () => Streams.loadDirect();
+  window.openPicker = () => Picker.open();
+  window.closePicker = () => Picker.close();
+  window.runCheck = () => Run.check();
+  window.exportResults = () => Export.download();
+  window.copyResults = () => Export.copy();
+  window.renderReport = () => Report.render();
+
+  Init.wire();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,810 @@
+<!DOCTYPE html>
+<!--
+  cc_test.html — self-contained demo of the embedded CCSidePoller library.
+
+  Environment
+    Host the file on a local or remote web server (direct file:// access may
+    trigger CORS / security blocks in some browsers).  Any static file
+    server works — e.g. ``python3 -m http.server 8080`` from this directory.
+
+  Input
+    Paste a valid DASH MPD URL that contains a TTML subtitle AdaptationSet,
+    specifically one where ``begin``/``end`` are large Unix-epoch timestamps
+    (this is the case the side-poller exists to handle).
+
+  Validation
+    1. Click PLAY.
+    2. Check the FETCH LOG at the bottom for ``CC: discovered N TTML
+       track(s)``.
+    3. Verify the cue-store count in the stats footer increases as TTML
+       segments come in.
+    4. Watch the CC Echo box to see active cue text as the video plays.
+-->
+<html>
+<head>
+<meta charset="UTF-8">
+<title>CC Test (TTML side-poller)</title>
+<script src="https://cdn.dashjs.org/v4.7.4/dash.all.min.js"></script>
+<style>
+  body { background:#111; color:#eee; font-family: monospace; margin:0; padding:16px; }
+  #wrap { max-width: 1000px; margin: 0 auto; }
+  input { width: 100%; padding: 8px; font-family: monospace; font-size: 12px;
+          background:#222; color:#0ff; border:1px solid #444; border-radius:4px; }
+  button { padding: 6px 14px; margin-top: 8px; background: #0a4; color:#fff;
+           border:none; border-radius: 4px; cursor: pointer; font-weight: 600; }
+  #vbox { position: relative; margin-top: 12px; background:#000;
+          border-radius: 4px; overflow: hidden; }
+  video { width: 100%; max-height: 60vh; display: block; background:#000; }
+  /* Lift overlay above the native HTML5 controls bar (~40–50px tall). */
+  #ccOverlay { position: absolute; left: 0; right: 0; bottom: 60px;
+               text-align: center; pointer-events: none;
+               font-family: sans-serif; font-size: 20px; line-height: 1.3;
+               color: #fff; text-shadow: 0 0 3px #000, 1px 1px 2px #000;
+               padding: 4px; z-index: 5; }
+  /* The library paints `<span class="cc-line">…</span>` per line. */
+  #ccOverlay .cc-line { display: inline-block; background: rgba(0,0,0,0.78);
+                        padding: 3px 10px; border-radius: 4px;
+                        margin-bottom: 2px; }
+  /* Visible caption echo so you don't have to scroll the log to see
+     whether cues are flowing. */
+  #ccEcho { background:#001a10; color:#9fffc7; padding:8px 12px;
+            border:1px solid #094; border-radius:4px;
+            margin-top:10px; font-size: 14px; min-height: 22px;
+            white-space: pre-wrap; }
+  #ccEcho.empty { color:#444; font-style: italic; }
+  #stats { color:#888; font-size: 11px; margin-top: 6px; }
+  #controls { display: flex; gap: 12px; align-items: center;
+              margin-top: 10px; flex-wrap: wrap; }
+  #controls label { color: #aaa; font-size: 11px; }
+  #controls input[type=range] { width: 200px; }
+  #channelBtns button { background:#444; padding:4px 8px; margin-right:4px;
+                        margin-top:0; }
+  #channelBtns button.on { background:#a40; }
+  #log { margin-top: 12px; background:#000; padding: 8px; height: 220px;
+         overflow: auto; font-size: 11px; border: 1px solid #444; }
+  .row { display:flex; gap:12px; align-items:center; margin-top:8px; }
+  .stat { color:#0fa; }
+  .warn { color:#fa0; }
+  .err  { color:#f44; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <h2>CC Test — TTML side-poller</h2>
+  <p style="color:#aaa">Self-contained demo of the embedded
+  <code>CCSidePoller</code> library.  Polls TTML caption segments out-of-band
+  and renders active cues independently of the dash.js text-track pipeline,
+  which is required when the upstream packager emits cue
+  <code>begin</code>/<code>end</code> as Unix-epoch seconds.</p>
+  <details style="color:#aaa;font-size:11px;margin:8px 0;
+                  background:#1a1a1a;padding:8px 12px;border-radius:4px;
+                  border:1px solid #333;">
+    <summary style="cursor:pointer;color:#0fa;font-weight:600">How to test</summary>
+    <ol style="margin:6px 0 0 18px;line-height:1.5">
+      <li><strong>Environment.</strong> Serve from a local/remote web server
+        (e.g. <code>python3 -m http.server 8080</code> in this directory).
+        Direct <code>file://</code> access may trigger CORS / security blocks
+        in some browsers.</li>
+      <li><strong>Input.</strong> Paste a DASH MPD URL whose TTML subtitle
+        AdaptationSet uses Unix-epoch <code>begin</code>/<code>end</code>
+        timestamps — the case this side-poller is designed for.</li>
+      <li><strong>Click PLAY.</strong> Look for
+        <code>CC: discovered N TTML track(s)</code> in the log below.</li>
+      <li><strong>Verify ingest.</strong> The <em>cue store</em> counter in
+        the stats footer should rise as TTML segments arrive.</li>
+      <li><strong>Observe rendering.</strong> Active cue text appears in the
+        green CC Echo box and as overlay pills on the video.</li>
+    </ol>
+  </details>
+  <input id="mpdUrl" placeholder="paste full MPD URL here" />
+  <div class="row">
+    <button onclick="go()">PLAY</button>
+    <button onclick="stop()">STOP</button>
+  </div>
+  <div id="controls" style="display:none">
+    <label>SYNC OFFSET (s):
+      <input type="range" id="offsetSlider" min="-10" max="120" step="0.25" value="4">
+      <span id="offsetVal">4.00</span>
+    </label>
+    <button id="autoBtn" type="button"
+            title="Recompute SYNC OFFSET from the manifest's live edge">AUTO</button>
+    <span id="latencyHint" class="stat"></span>
+  </div>
+  <div id="channelBtns" style="margin-top:8px"></div>
+  <div id="vbox">
+    <video id="v" controls muted playsinline></video>
+    <div id="ccOverlay"></div>
+  </div>
+  <div id="ccEcho" class="empty">(no active cue — waiting for TTML…)</div>
+  <div id="stats"></div>
+  <div id="log"></div>
+</div>
+
+<!-- ============================================================
+     CCSidePoller — embedded TTML caption side-poller library.
+     ============================================================ -->
+<script>
+/* =========================================================================
+ * CCSidePoller — TTML caption side-poller for proxied DASH live streams.
+ *
+ * BACKGROUND
+ *   Some live DASH packagers emit closed captions as separate TTML
+ *   AdaptationSets whose cue ``begin`` / ``end`` values are Unix-epoch
+ *   seconds.  Standard DASH players (Shaka, dash.js, native textTracks)
+ *   won't render those because the TTML timeline doesn't line up with
+ *   the video's media time.  This module polls the manifest + TTML
+ *   segments out-of-band, parses the cues, and paints the active one(s)
+ *   into a caller-supplied DOM element — completely decoupled from
+ *   whichever player is decoding the video.
+ *
+ * USAGE
+ *   var ctl = CCSidePoller.attach({
+ *     mpdUrl:              'http://.../manifest.mpd',  // required
+ *     overlayEl:           document.getElementById('cc'),  // required
+ *     liveDelaySec:        4,                          // match player's liveDelay
+ *     preferredChannel:    'Service:1(608)',           // CC1 by default
+ *     onLog:               function(msg, cls) {...},   // status/error sink
+ *     onCueCount:          function(n) {...},          // track count change
+ *     onCueText:           function(text) {...},       // active cue text ('' = none)
+ *     pollIntervalMs:      1000,
+ *     manifestEveryNTicks: 4,
+ *   });
+ *
+ *   // Controller (returned by attach):
+ *   ctl.stop();
+ *   ctl.getChannels();          // [{idx, lang}, ...]
+ *   ctl.getSelectedIdx();
+ *   ctl.setChannel(idx);
+ *   ctl.getOffset();            // current syncOffsetSec
+ *   ctl.setOffset(sec);         // manual offset (disables auto-calibration)
+ *   ctl.enableAuto();           // re-engage auto-calibration
+ *   ctl.isAuto();
+ *   ctl.getStats();             // { fetchOk, fetchFail, cueStoreSize,
+ *                               //   channels, selectedIdx, syncOffsetSec,
+ *                               //   autoCalibrate }
+ *   var ctl2 = ctl.restart(newMpdUrl);
+ *
+ * BEHAVIOUR
+ *   - Manifest is re-fetched every ``manifestEveryNTicks * pollIntervalMs``
+ *     so the live edge stays current and new channels are picked up.
+ *   - ``syncOffsetSec`` is auto-calibrated from the latest text-segment t
+ *     plus ``liveDelaySec`` so cues land active when the corresponding
+ *     video frame is on screen, regardless of clock skew between the
+ *     upstream packager and the local wall clock.  ``setOffset()`` pins a
+ *     manual value; call ``enableAuto()`` to re-engage tracking.
+ *   - Active cues are painted as ``<span class="cc-line">...</span><br>``
+ *     so existing ``.cc-line`` styling on the host page applies as-is.
+ *
+ * DEPENDENCIES
+ *   None.  Uses only DOM ``fetch``, ``setInterval``, ``DOMParser``.
+ * ========================================================================= */
+(function (root) {
+  'use strict';
+
+  function escHtml(s) {
+    return String(s).replace(/[<>&]/g, function (c) {
+      return ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' })[c];
+    });
+  }
+
+  // Parse one TTML time attribute.  Accepts "1234.5s", "HH:MM:SS(.fff)",
+  // and bare floats.  Returns null on unparseable input.
+  function parseTtmlTime(s) {
+    if (s == null) return null;
+    s = String(s).trim();
+    if (!s) return null;
+    if (/s$/.test(s)) {
+      var v = parseFloat(s.slice(0, -1));
+      return isNaN(v) ? null : v;
+    }
+    var m = s.match(/^(\d+):(\d+):(\d+(?:\.\d+)?)$/);
+    if (m) return (+m[1]) * 3600 + (+m[2]) * 60 + parseFloat(m[3]);
+    var f = parseFloat(s);
+    return isNaN(f) ? null : f;
+  }
+
+  // Walk a TTML <p> node collecting text content, normalising <br> into
+  // newlines.
+  function extractCueText(node) {
+    var out = '';
+    for (var c = node.firstChild; c; c = c.nextSibling) {
+      if (c.nodeType === 3) {
+        out += c.nodeValue;
+      } else if (c.nodeType === 1) {
+        var tag = (c.localName || c.nodeName || '').toLowerCase();
+        if (tag === 'br') out += '\n';
+        else out += extractCueText(c);
+      }
+    }
+    return out.replace(/\s+\n/g, '\n').replace(/\n\s+/g, '\n').trim();
+  }
+
+  // Live edge of a SegmentTimeline as a single integer (timescale units).
+  // Honours r="N" repeats and runs of <S> with no explicit t (which inherit
+  // t = previous_t + d).  Returns null when there's nothing to compute.
+  function computeLatestT(ssNodes) {
+    var latestT = null;
+    for (var j = 0; j < ssNodes.length; j++) {
+      var tAttr = ssNodes[j].getAttribute('t');
+      var d = parseInt(ssNodes[j].getAttribute('d') || '0', 10);
+      var r = parseInt(ssNodes[j].getAttribute('r') || '0', 10);
+      if (tAttr != null && tAttr !== '') {
+        latestT = parseInt(tAttr, 10);
+      } else if (latestT != null && d) {
+        latestT = latestT + d;
+      }
+      if (latestT != null && d && r > 0) {
+        latestT = latestT + d * r;
+      }
+    }
+    return latestT;
+  }
+
+  function attach(opts) {
+    if (!opts || !opts.mpdUrl || !opts.overlayEl) {
+      throw new Error('CCSidePoller.attach: mpdUrl and overlayEl are required');
+    }
+
+    var state = {
+      mpdUrl: opts.mpdUrl,
+      overlayEl: opts.overlayEl,
+      onLog: typeof opts.onLog === 'function' ? opts.onLog : null,
+      onCueCount: typeof opts.onCueCount === 'function' ? opts.onCueCount : null,
+      onCueText: typeof opts.onCueText === 'function' ? opts.onCueText : null,
+      pollIntervalMs: opts.pollIntervalMs || 1000,
+      manifestEveryNTicks: opts.manifestEveryNTicks || 4,
+      liveDelaySec: opts.liveDelaySec != null ? opts.liveDelaySec : 4,
+      preferredChannel: opts.preferredChannel || 'Service:1(608)',
+
+      pollTimer: null,
+      repaintTimer: null,
+      stopped: false,
+
+      textAdaptations: [],
+      selectedIdx: -1,
+      cueStore: [],
+      lastTtmlUrl: null,
+      tickCount: 0,
+      fetchOk: 0,
+      fetchFail: 0,
+
+      autoCalibrate: true,
+      latestTextEdgeSec: null,
+      syncOffsetSec: 4,        // initial guess; auto-calibrated on first MPD
+      manifestPubMs: null,
+      lastRendered: '',
+      lastCueText: '',
+    };
+
+    function log(msg, cls) {
+      if (state.onLog) {
+        try { state.onLog(msg, cls || 'ok'); } catch (e) {}
+      }
+    }
+
+    // ----- manifest discovery + auto-calibration ----------------------------
+
+    function fetchManifestAndDiscover() {
+      return fetch(state.mpdUrl, { cache: 'no-store', mode: 'cors' })
+        .then(function (r) {
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          return r.text();
+        })
+        .then(parseManifest)
+        .catch(function (e) {
+          log('manifest fetch failed: ' + (e && e.message || e), 'err');
+        });
+    }
+
+    function parseManifest(xml) {
+      // Bail if stop() fired while the manifest fetch was in flight;
+      // otherwise we'd mutate state, fire callbacks, and effectively
+      // resurrect a torn-down poller.
+      if (state.stopped) return;
+      var doc = new DOMParser().parseFromString(xml, 'application/xml');
+      var root = doc.documentElement;
+      if (!root) return;
+      var pub = root.getAttribute && root.getAttribute('publishTime');
+      if (pub) state.manifestPubMs = new Date(pub).getTime();
+
+      var sets = doc.getElementsByTagName('AdaptationSet');
+      var found = [];
+      for (var i = 0; i < sets.length; i++) {
+        var a = sets[i];
+        var ct = a.getAttribute('contentType') || '';
+        var mt = a.getAttribute('mimeType') || '';
+        if (ct !== 'text' && mt.indexOf('ttml') < 0) continue;
+        var st = a.getElementsByTagName('SegmentTemplate')[0];
+        if (!st) continue;
+        var media = st.getAttribute('media') || '';
+        var ts = parseInt(st.getAttribute('timescale') || '1000', 10);
+        var ss = st.getElementsByTagName('S');
+        var latestT = computeLatestT(ss);
+        var lang = '';
+        var langMatch = media.match(/language\/([^/]+)\//);
+        if (langMatch) {
+          try { lang = decodeURIComponent(langMatch[1]); }
+          catch (_) { lang = langMatch[1]; }
+        }
+        found.push({
+          idx: found.length,
+          lang: lang || ('track ' + found.length),
+          mediaTpl: media,
+          latestT: latestT != null ? String(latestT) : null,
+          timescale: ts,
+        });
+      }
+
+      // Auto-pick preferred channel (CC1 by default) on first discovery.
+      if (state.selectedIdx < 0 && found.length) {
+        var pref = -1;
+        for (var ai = 0; ai < found.length; ai++) {
+          if (found[ai].lang.indexOf(state.preferredChannel) >= 0) {
+            pref = ai;
+            break;
+          }
+        }
+        state.selectedIdx = pref >= 0 ? pref : 0;
+        log('CC: selected channel [' + state.selectedIdx + '] ' +
+            found[state.selectedIdx].lang +
+            (pref >= 0 ? ' (preferred ' + state.preferredChannel + ')'
+                       : ' (preferred not found)'),
+            pref >= 0 ? 'ok' : 'warn');
+      }
+
+      // Track live edge for auto-calibration.
+      var edgeSrc = found[state.selectedIdx >= 0 ? state.selectedIdx : 0];
+      if (edgeSrc && edgeSrc.latestT) {
+        state.latestTextEdgeSec =
+          parseInt(edgeSrc.latestT, 10) / edgeSrc.timescale;
+        applyAutoCalibration(false);
+      }
+
+      var changed = (found.length !== state.textAdaptations.length);
+      state.textAdaptations = found;
+      if (changed) {
+        log('CC: discovered ' + found.length + ' TTML track(s)', 'ok');
+        if (state.onCueCount) {
+          try { state.onCueCount(found.length); } catch (e) {}
+        }
+      }
+    }
+
+    // Recompute syncOffsetSec from the latest text segment t plus liveDelay.
+    // Skipped when the user has taken manual control (autoCalibrate=false),
+    // unless ``force`` is set.
+    function applyAutoCalibration(force) {
+      if (!state.autoCalibrate && !force) return;
+      if (state.latestTextEdgeSec == null) return;
+      var nowSec = Date.now() / 1000;
+      var newOffset = (nowSec - state.latestTextEdgeSec) + state.liveDelaySec;
+      if (Math.abs(newOffset - state.syncOffsetSec) > 0.5) {
+        log('CC: sync offset ' + state.syncOffsetSec.toFixed(2) +
+            's -> ' + newOffset.toFixed(2) + 's', 'ok');
+      }
+      state.syncOffsetSec = newOffset;
+    }
+
+    // ----- TTML segment polling + cue ingest --------------------------------
+
+    function pollTick() {
+      state.tickCount++;
+      var refresh = state.tickCount % state.manifestEveryNTicks === 0;
+      var manifestPromise = refresh
+        ? fetchManifestAndDiscover()
+        : Promise.resolve();
+
+      manifestPromise.then(function () {
+        if (state.stopped) return;
+        if (!state.textAdaptations.length) return;
+        var sel = state.textAdaptations[state.selectedIdx];
+        if (!sel || !sel.latestT) return;
+
+        var path = sel.mediaTpl.replace('$Time$', sel.latestT);
+        // Resolve against the manifest URL so absolute, protocol-relative,
+        // root-relative, and plain-relative templates all work correctly
+        // (including templates whose query strings contain characters that
+        // a naive ``baseHost + path`` concat would mangle).
+        var url;
+        try {
+          url = new URL(path, state.mpdUrl).toString();
+        } catch (e) {
+          log('CC: URL resolution failed for ' + path +
+              ': ' + (e && e.message || e), 'err');
+          return;
+        }
+        if (url === state.lastTtmlUrl && !refresh) return;
+        state.lastTtmlUrl = url;
+
+        fetch(url, { cache: 'no-store', mode: 'cors' })
+          .then(function (r) {
+            if (state.stopped) return null;
+            if (!r.ok) {
+              state.fetchFail++;
+              log('CC: ttml HTTP ' + r.status, 'warn');
+              return null;
+            }
+            state.fetchOk++;
+            return r.text();
+          })
+          .then(function (xml) {
+            if (state.stopped || !xml) return;
+            ingestTtml(xml);
+          })
+          .catch(function (e) {
+            if (state.stopped) return;
+            state.fetchFail++;
+            log('CC: ttml fetch error: ' +
+                (e && e.message || e), 'err');
+          });
+      });
+    }
+
+    function ingestTtml(xml) {
+      var doc = new DOMParser().parseFromString(xml, 'application/xml');
+      // Match TTML cue paragraphs robustly: namespaced lookup first
+      // (preferred when the TTML xmlns is declared), then a CSS fallback
+      // covering both unprefixed `<p>` and prefixed `<tt:p>` so we still
+      // ingest cues from packagers that omit/rename the namespace decl.
+      var ps = doc.getElementsByTagNameNS('http://www.w3.org/ns/ttml', 'p');
+      if (!ps || !ps.length) ps = doc.querySelectorAll('p, tt\\:p');
+      if (!ps || !ps.length) return;
+      var added = 0;
+      for (var i = 0; i < ps.length; i++) {
+        var p = ps[i];
+        var beginAttr = p.getAttribute('begin');
+        var endAttr = p.getAttribute('end');
+        if (!beginAttr || !endAttr) continue;
+        var begin = parseTtmlTime(beginAttr);
+        var end = parseTtmlTime(endAttr);
+        if (begin == null || end == null) continue;
+        var text = extractCueText(p);
+        if (!text) continue;
+        // Key includes the cue text itself.  Typing-style CEA-608 captions
+        // often emit several distinct cues that share the same begin/end
+        // (one per typed character or word); deduping on length alone
+        // would drop most of them.
+        var key = begin.toFixed(3) + '/' + end.toFixed(3) + '/' + text;
+        // Linear find is fine: cueStore is bounded to a few hundred entries.
+        var dup = false;
+        for (var k = state.cueStore.length - 1; k >= 0; k--) {
+          if (state.cueStore[k].key === key) { dup = true; break; }
+        }
+        if (dup) continue;
+        state.cueStore.push({ key: key, begin: begin, end: end, text: text });
+        added++;
+      }
+      if (state.cueStore.length > 600) {
+        state.cueStore.splice(0, state.cueStore.length - 600);
+      }
+      if (added) {
+        log('CC: ingested ' + added + ' cue(s) (store=' +
+            state.cueStore.length + ')', 'ok');
+      }
+    }
+
+    // ----- repaint ----------------------------------------------------------
+
+    function repaint() {
+      if (state.stopped) return;
+      var nowSec = Date.now() / 1000 - state.syncOffsetSec;
+      var active = [];
+      for (var i = 0; i < state.cueStore.length; i++) {
+        var c = state.cueStore[i];
+        if (nowSec >= c.begin && nowSec <= c.end) active.push(c);
+      }
+      // Hold the most-recent past cue briefly so single-frame typing cues
+      // don't flicker invisibly.
+      if (!active.length && state.cueStore.length) {
+        var recent = null;
+        for (var k = 0; k < state.cueStore.length; k++) {
+          var cu = state.cueStore[k];
+          if (cu.end <= nowSec && (!recent || cu.end > recent.end)) recent = cu;
+        }
+        if (recent && (nowSec - recent.end) < 2.0) active = [recent];
+      }
+      var html = '';
+      var plain = '';
+      if (active.length) {
+        // Multiple active cues: show the longest (typically the latest
+        // typed line in CEA-style live captions).
+        active.sort(function (a, b) { return b.text.length - a.text.length; });
+        plain = active[0].text;
+        html = plain.split('\n')
+          .filter(function (l) { return l.trim(); })
+          .map(function (l) {
+            return '<span class="cc-line">' + escHtml(l) + '</span>';
+          })
+          .join('<br>');
+      }
+      if (html !== state.lastRendered) {
+        state.overlayEl.innerHTML = html;
+        state.lastRendered = html;
+      }
+      // Notify the host of the active cue text on every transition so it
+      // can mirror it elsewhere (sidebar, status line, etc.).  Fires with
+      // an empty string when no cue is active.
+      if (plain !== state.lastCueText) {
+        state.lastCueText = plain;
+        if (state.onCueText) {
+          try { state.onCueText(plain); } catch (e) {}
+        }
+      }
+    }
+
+    // ----- lifecycle --------------------------------------------------------
+
+    function start() {
+      fetchManifestAndDiscover().then(function () {
+        if (state.stopped) return;
+        state.pollTimer = setInterval(pollTick, state.pollIntervalMs);
+        pollTick();
+      });
+      state.repaintTimer = setInterval(repaint, 250);
+    }
+
+    function stop() {
+      state.stopped = true;
+      if (state.pollTimer) {
+        clearInterval(state.pollTimer);
+        state.pollTimer = null;
+      }
+      if (state.repaintTimer) {
+        clearInterval(state.repaintTimer);
+        state.repaintTimer = null;
+      }
+      try { state.overlayEl.innerHTML = ''; } catch (e) {}
+      state.cueStore = [];
+      state.textAdaptations = [];
+      state.selectedIdx = -1;
+      state.lastTtmlUrl = null;
+      state.lastRendered = '';
+      // Fire one final empty-cue notification so hosts can clear any
+      // sibling UI (echo box, status line, ...) on teardown.
+      if (state.lastCueText !== '' && state.onCueText) {
+        try { state.onCueText(''); } catch (e) {}
+      }
+      state.lastCueText = '';
+    }
+
+    // ----- controller -------------------------------------------------------
+
+    var controller = {
+      stop: stop,
+      getChannels: function () {
+        return state.textAdaptations.map(function (t) {
+          return { idx: t.idx, lang: t.lang };
+        });
+      },
+      getSelectedIdx: function () { return state.selectedIdx; },
+      setChannel: function (idx) {
+        if (idx < 0 || idx >= state.textAdaptations.length) return false;
+        state.selectedIdx = idx;
+        state.cueStore = [];
+        state.lastTtmlUrl = null;
+        log('CC: switched to channel [' + idx + '] ' +
+            state.textAdaptations[idx].lang, 'ok');
+        return true;
+      },
+      setOffset: function (sec) {
+        var v = parseFloat(sec);
+        if (isNaN(v)) return;
+        state.autoCalibrate = false;
+        state.syncOffsetSec = v;
+      },
+      getOffset: function () { return state.syncOffsetSec; },
+      enableAuto: function () {
+        state.autoCalibrate = true;
+        applyAutoCalibration(true);
+      },
+      isAuto: function () { return state.autoCalibrate; },
+      getStats: function () {
+        return {
+          fetchOk: state.fetchOk,
+          fetchFail: state.fetchFail,
+          cueStoreSize: state.cueStore.length,
+          channels: state.textAdaptations.length,
+          selectedIdx: state.selectedIdx,
+          syncOffsetSec: state.syncOffsetSec,
+          autoCalibrate: state.autoCalibrate,
+        };
+      },
+      restart: function (newMpdUrl) {
+        stop();
+        // Re-attach as a fresh poller.  Caller must replace their reference
+        // with the returned controller.
+        return attach({
+          mpdUrl: newMpdUrl,
+          overlayEl: opts.overlayEl,
+          liveDelaySec: opts.liveDelaySec,
+          preferredChannel: opts.preferredChannel,
+          onLog: opts.onLog,
+          onCueCount: opts.onCueCount,
+          onCueText: opts.onCueText,
+          pollIntervalMs: opts.pollIntervalMs,
+          manifestEveryNTicks: opts.manifestEveryNTicks,
+        });
+      },
+    };
+
+    start();
+    return controller;
+  }
+
+  root.CCSidePoller = { attach: attach };
+})(typeof window !== 'undefined' ? window : this);
+</script>
+
+<!-- ============================================================
+     Demo wiring — uses CCSidePoller above for caption rendering
+     and dash.js purely for video playback.
+     ============================================================ -->
+<script>
+(function () {
+  'use strict';
+
+  // Demo runtime state.  Wrapped in an IIFE so the helpers below don't
+  // collide with dash.js / shaka globals on the page.  Inline
+  // ``onclick="go()"`` / ``onclick="stop()"`` handlers in the markup are
+  // re-exposed onto ``window`` at the bottom of the IIFE.
+  const State = {
+    player: null,
+    ccCtl: null,
+    uiTimer: null,
+  };
+
+  function logToPanel(msg, cls) {
+    const el = document.getElementById('log');
+    if (!el) return;
+    const t = new Date().toLocaleTimeString();
+    el.innerHTML += `<span class="${cls || ''}">${t} ${escHtml(msg)}</span><br>`;
+    el.scrollTop = el.scrollHeight;
+  }
+
+  function escHtml(s) {
+    return String(s).replace(/[<>&]/g, c =>
+      ({'<':'&lt;','>':'&gt;','&':'&amp;'}[c]));
+  }
+
+  function go() {
+    const url = document.getElementById('mpdUrl').value.trim();
+    if (!url) { alert('paste an MPD URL first'); return; }
+    stop();
+
+    logToPanel('initializing dash.js ' + dashjs.Version, 'stat');
+    State.player = dashjs.MediaPlayer().create();
+    State.player.updateSettings({
+      streaming: {
+        delay: { liveDelay: 4 },
+        text: { defaultEnabled: false },
+      },
+    });
+    const ev = dashjs.MediaPlayer.events;
+    State.player.on(ev.ERROR,
+      e => logToPanel('dashjs ERROR: ' + JSON.stringify(e.error || {}), 'err'));
+    State.player.on(ev.PLAYBACK_PLAYING,
+      () => logToPanel('PLAYBACK_PLAYING', 'stat'));
+    State.player.initialize(document.getElementById('v'), url, true);
+
+    document.getElementById('controls').style.display = 'flex';
+
+    State.ccCtl = CCSidePoller.attach({
+      mpdUrl: url,
+      overlayEl: document.getElementById('ccOverlay'),
+      liveDelaySec: 4,
+      preferredChannel: 'Service:1(608)',
+      onLog: logToPanel,
+      onCueCount: rebuildChannelButtons,
+      onCueText: updateEchoBox,
+    });
+
+    // Slider + AUTO are thin wrappers over the controller's API.  Manual
+    // slider use disables auto-calibration (setOffset does so internally);
+    // the AUTO button re-engages it.
+    document.getElementById('offsetSlider').oninput = e => {
+      State.ccCtl.setOffset(parseFloat(e.target.value));
+    };
+    document.getElementById('autoBtn').onclick = () => {
+      State.ccCtl.enableAuto();
+    };
+
+    // 4 Hz UI sync: keep slider/value/stats in step with the controller.
+    if (State.uiTimer) clearInterval(State.uiTimer);
+    State.uiTimer = setInterval(syncUi, 250);
+  }
+
+  function stop() {
+    if (State.player) {
+      try { State.player.reset(); } catch (_) {}
+      try { State.player.destroy(); } catch (_) {}
+      State.player = null;
+    }
+    if (State.ccCtl) {
+      State.ccCtl.stop();
+      State.ccCtl = null;
+    }
+    if (State.uiTimer) {
+      clearInterval(State.uiTimer);
+      State.uiTimer = null;
+    }
+    document.getElementById('channelBtns').innerHTML = '';
+    document.getElementById('latencyHint').textContent = '';
+    document.getElementById('stats').textContent = '';
+    updateEchoBox('');
+  }
+
+  // Rebuild the channel selector when the controller reports a new track
+  // count.  Each button hands off to ctl.setChannel; we maintain the
+  // pressed-state ourselves so the UI is responsive without polling.
+  function rebuildChannelButtons() {
+    if (!State.ccCtl) return;
+    const channels = State.ccCtl.getChannels();
+    const sel = State.ccCtl.getSelectedIdx();
+    const box = document.getElementById('channelBtns');
+    box.innerHTML = '<span style="color:#888">channel: </span>';
+    channels.forEach((t, i) => {
+      const b = document.createElement('button');
+      b.textContent = `[${i}] ${t.lang}`;
+      b.className = (i === sel) ? 'on' : '';
+      b.onclick = () => {
+        State.ccCtl.setChannel(i);
+        Array.from(box.querySelectorAll('button')).forEach((x, xi) => {
+          x.className = (xi === i) ? 'on' : '';
+        });
+      };
+      box.appendChild(b);
+    });
+  }
+
+  function updateEchoBox(text) {
+    const echo = document.getElementById('ccEcho');
+    if (!echo) return;
+    if (text) {
+      echo.textContent = text;
+      echo.classList.remove('empty');
+    } else {
+      const stats = State.ccCtl && State.ccCtl.getStats();
+      const cueStoreSize = stats ? stats.cueStoreSize : 0;
+      echo.textContent = cueStoreSize === 0
+        ? '(no active cue — waiting for TTML…)'
+        : '(no cue active at offset — try the slider)';
+      echo.classList.add('empty');
+    }
+  }
+
+  function syncUi() {
+    if (!State.ccCtl) return;
+    const stats = State.ccCtl.getStats();
+
+    // Keep the offset readout (and slider, while auto is on) in sync.
+    const offsetSpan = document.getElementById('offsetVal');
+    if (offsetSpan) offsetSpan.textContent = stats.syncOffsetSec.toFixed(2);
+    const slider = document.getElementById('offsetSlider');
+    if (slider && stats.autoCalibrate) {
+      const lo = parseFloat(slider.min);
+      const hi = parseFloat(slider.max);
+      let v = stats.syncOffsetSec;
+      if (v < lo) v = lo;
+      if (v > hi) v = hi;
+      slider.value = String(v);
+    }
+
+    // Stats footer.
+    const channels = State.ccCtl.getChannels();
+    const lang = stats.selectedIdx >= 0 && channels[stats.selectedIdx]
+      ? channels[stats.selectedIdx].lang
+      : '—';
+    document.getElementById('stats').textContent =
+      `cue store: ${stats.cueStoreSize}  |  fetch ok: ${stats.fetchOk}  |  ` +
+      `fetch fail: ${stats.fetchFail}  |  channel: ${lang}  |  ` +
+      `auto: ${stats.autoCalibrate ? 'on' : 'off'}`;
+  }
+
+  // Inline ``onclick="go()"`` / ``onclick="stop()"`` handlers in the
+  // markup need these on window after the IIFE wrap.
+  window.go = go;
+  window.stop = stop;
+})();
+</script>
+</body>
+</html>
